@@ -1,0 +1,85 @@
+:root {
+  --space-0: 0;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+  --text-hero: clamp(2.25rem, 3.8vw, 3.6rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --color-paper: oklch(8.5% 0.006 20);
+  --color-paper-2: oklch(13.5% 0.007 20);
+  --color-paper-3: oklch(19.5% 0.008 20);
+  --color-ink: oklch(95.5% 0.006 85);
+  --color-ink-2: oklch(78% 0.008 75);
+  --color-muted: oklch(64% 0.008 65);
+  --color-rule: oklch(26% 0.008 20);
+
+  --color-accent: oklch(88% 0.175 96);
+  --color-accent-ink: oklch(11% 0.008 20);
+  --color-focus: oklch(88% 0.175 96);
+
+  --color-error: oklch(56% 0.19 27);
+
+  --color-stage-glow: oklch(24% 0.06 24 / 0.44);
+  --color-panel-glass: oklch(11.5% 0.007 20 / 0.84);
+
+  --swatch-khaki: oklch(64% 0.048 82);
+  --swatch-navy: oklch(23% 0.062 260);
+  --swatch-chili: oklch(46% 0.185 26);
+  --swatch-benhur: oklch(39% 0.148 263);
+  --swatch-maroon: oklch(30% 0.115 18);
+  --swatch-dark-gray: oklch(36% 0.012 255);
+  --swatch-dark-army: oklch(27% 0.045 138);
+  --swatch-mahogany: oklch(26% 0.062 28);
+
+  --font-display: "League Spartan", ui-sans-serif, sans-serif;
+  --font-body: "Hanken Grotesk", ui-sans-serif, sans-serif;
+  --font-outlier: "Michroma", ui-sans-serif, sans-serif;
+
+  --radius-card: 2px;
+  --radius-control: 2px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --tracking-display: -0.02em;
+
+  --container: 1440px;
+  --gutter: 48px;
+  --gap-columns: 32px;
+  --section-gap-s: 120px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}

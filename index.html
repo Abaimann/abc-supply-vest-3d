@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ABC Supply: Katalog Koleksi Vest</title>
+    <meta
+      name="description"
+      content="Katalog koleksi vest custom ABC Supply berbahan Ripstop dengan furing jaring, meliputi vest utilitas, tactical, organisasi, proyek, dan harian."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=League+Spartan:wght@600;700&family=Michroma&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/styles/catalog.css" />
+  </head>
+  <body>
+    <header class="cat-header">
+      <div class="container cat-header__inner">
+        <a class="cat-wordmark" href="./index.html">ABC SUPPLY</a>
+
+        <div class="cat-header__actions">
+          <a class="btn-dark-pill" href="./mockup.html">Buat Mockup 3D</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container cat-main">
+      <!-- Collection Hero Banner -->
+      <section class="cat-banner" aria-labelledby="catalog-title">
+        <div class="cat-banner__copy">
+          <h1 id="catalog-title" class="cat-banner__title">Koleksi Vest ABC Supply</h1>
+          <p class="cat-banner__sub">
+            Lini vest Ripstop furing jaring dalam 8 warna dan mockup 3D.
+          </p>
+          <a class="btn-dark-pill" href="./mockup.html">Coba Mockup 3D Vest</a>
+        </div>
+
+        <div class="cat-banner__visual">
+          <img
+            class="cat-banner__img"
+            src="./catalog/vest_hero.png"
+            alt="Vest Utilitas Ripstop KKN Desa Penari produksi ABC Supply"
+            width="420"
+            height="520"
+          />
+        </div>
+      </section>
+
+      <!-- 4-Column Product Grid -->
+      <section aria-label="Daftar koleksi vest">
+        <div class="cat-grid" id="catalog-grid">
+          <noscript>
+            <article class="product-card">
+              <div class="product-media">
+                <img class="product-img" src="./catalog/real/kkn_aksara_front.jpg" alt="Vest KKN Kolaborasi Aksara" width="360" height="480" />
+              </div>
+              <h2 class="product-title">Vest KKN Kolaborasi Aksara</h2>
+              <p class="product-desc">Vest navy 4 saku cargo dengan furing jaring dalam, 4 D-ring metal, dan bordir KKN Kolaborasi Aksara.</p>
+            </article>
+          </noscript>
+        </div>
+      </section>
+    </main>
+
+    <!-- Product Quick Detail Dialog -->
+    <dialog class="detail-dialog" id="product-dialog" aria-labelledby="dialog-product-title">
+      <div class="dialog-head">
+        <h2 id="dialog-product-title">Detail Produk</h2>
+        <button type="button" class="dialog-close" id="btn-close-dialog" aria-label="Tutup detail produk">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <div class="dialog-media-col">
+          <div class="dialog-stage" id="dialog-stage">
+            <img id="dialog-main-img" src="./catalog/real/kkn_aksara_front.jpg" alt="Pratinjau produk" width="360" height="480" />
+          </div>
+          <div class="dialog-thumbs" id="dialog-thumbs" hidden></div>
+        </div>
+
+        <div class="dialog-info-col">
+          <p class="dialog-summary" id="dialog-summary"></p>
+          <dl class="dialog-specs" id="dialog-specs"></dl>
+          <div class="dialog-actions">
+            <a class="btn-dark-pill" id="dialog-mockup-link" href="./mockup.html">Buka Mockup 3D</a>
+            <button type="button" class="btn-outline-pill" id="btn-dialog-done">Tutup</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Cititex-Inspired Dark Obsidian Footer -->
+    <footer class="cat-footer">
+      <div class="container">
+        <div class="cat-footer__grid">
+          <div>
+            <div class="footer-wordmark">ABC SUPPLY</div>
+            <p class="footer-desc">
+              Katalog koleksi produksi vest utilitas, tactical, organisasi, proyek, dan harian dengan sistem mockup 3D interaktif.
+            </p>
+          </div>
+
+          <div>
+            <h2 class="footer-heading">Tautan Cepat</h2>
+            <ul class="footer-links">
+              <li><a href="#catalog-grid">Koleksi Vest</a></li>
+              <li><a href="./mockup.html">Studio Mockup 3D</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-cta-box">
+            <h2 class="footer-heading">Studio Mockup 3D</h2>
+            <p>
+              Putar vest 360 derajat, ganti 8 warna kain Ripstop, edit bordir nama, dan unggah logo depan maupun desain belakang Anda sendiri.
+            </p>
+            <a class="btn-footer-light" href="./mockup.html">Buka Studio 3D Sekarang</a>
+          </div>
+        </div>
+
+        <p class="cat-footer__bottom">
+          ABC Supply Vest Catalog &amp; 3D Studio.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/catalog/catalogMain.js"></script>
+  </body>
+</html>
