@@ -1,25 +1,34 @@
-# ABC Supply — Konfigurator Mockup 3D Rompi Utilitas
+# ABC Supply — Studio Mockup 3D & Sistem Pemesanan Vest KKN
 
-**Kustomisasi rompi utilitas Ripstop secara interaktif langsung di browser.**  
-Aplikasi web konfigurator 3D *real-time* untuk rompi utilitas **ABC Supply** berbasis **Three.js**, **WebGL (PBR + Draco)**, **Vite 6**, **HTML5**, **CSS3 (OKLCH Design Tokens)**, dan **Vanilla JavaScript (ES6+)**.
+**Platform web terpadu ABC Supply** berbasis **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, dan **Three.js (WebGL PBR + Draco)** — menggabungkan portal layanan, konfigurator mockup vest 3D *real-time*, dan sistem pemesanan otomatis dengan **QRIS Dinamis**.
 
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.170-000000?logo=threedotjs&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?logo=javascript&logoColor=black)
-![WebGL](https://img.shields.io/badge/WebGL-PBR%20%2B%20Draco-990000)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
-## Fitur Utama
+## Halaman & Fitur Utama
 
-- **Pratinjau 3D Interaktif (PBR + Draco Studio Rig)**: Putar model 360°, *zoom* detail, mode putar otomatis, 4 *preset* sudut kamera (**Depan**, **3/4**, **Belakang**, **Dada**), tombol reset kamera, serta pencahayaan studio 4-lampu dengan *PMREM* 4-*softbox* untuk kilau realistis pada kawat D-ring dan resleting.
-- **8 Pilihan Warna Kain Ripstop**: Transisi warna halus untuk *Khaki*, *Navy Blue*, *Merah Cabe*, *Biru Benhur*, *Merah Maroon*, *Abu Tua*, *Hijau Army Tua*, dan *Coklat Mahogany* yang tersinkron otomatis pada kain luar, *bias trim*, *webbing*, furing jaring dalam, dan jahitan *topstitch*.
-- **Bordir Nama & Jabatan Live**: Pembaruan papan nama bordir di dada kanan secara *real-time* melalui *canvas texture* (`1024×376 px`) lengkap dengan tekstur *twill*, garis pembatas satin, dan jahitan tepi *overlock*.
-- **Unggah Logo Depan & Desain Belakang + Hapus Latar Otomatis**: Mendukung format `PNG`, `JPG`, `WEBP`, dan `SVG` dengan hapus background otomatis, slider sensitivitas latar (`10–80`), pengatur posisi X/Y serta skala (`40%–150%`), tombol **Tengah** & **Reset**, dan mode **Geser di model 3D** berbasis *raycasting* UV.
-- **6 Pilihan Gantungan Kunci (Ganci) 3D pada 4 D-Ring**: Model 3D prosedural (*Strap Woven ABC*, *Carabiner Paracord*, *Kompas Mini Ekspedisi*, *Peluit Survival Metal*, *Ganci Akrilik Emblem*, dan *Ganci Kulit & Kunci*) dengan dukungan pemasangan multi-ring (`Ring 1`–`Ring 4`), *anchoring* presisi pada kawat D-ring, *raycast clearance* anti-*clipping* tutup saku, ayunan gravitasi halus, serta tombol **Lihat ring**, **Lepas**, dan **Lepas semua**.
-- **Unduh Mockup Resolusi Tinggi (PNG)**: Dialog pratinjau langsung dengan 2 format ekspor (**Depan & belakang** berupa lembar spesifikasi studio `2400×1500 px`, dan **Sudut saat ini** `1920×1440 px`) serta opsi **Latar transparan** (`PNG` *cut-out* tanpa latar & tanpa bayangan lantai).
-- **Desain Token OKLCH & Responsif**: Tema gelap *dark-obsidian* terpusat di [`src/styles/tokens.css`](src/styles/tokens.css), tata letak adaptif untuk desktop maupun mobile, serta dukungan `prefers-reduced-motion`.
+### 1. Portal Layanan (`/`)
+- Gerbang masuk dua pilihan bersih (**Desain Mock Up 3D** dan **Pembayaran**) bertema *dark-obsidian*.
+- Tautan langsung ke akun media sosial **Instagram** dan **TikTok** ABC Supply di bawah kartu layanan.
+
+### 2. Konfigurator Mockup 3D (`/mockup`)
+- **Pratinjau 3D Interaktif (PBR + Draco Studio Rig)**: Putar 360°, *zoom* detail, mode putar otomatis, 4 *preset* sudut kamera (**Depan**, **3/4**, **Belakang**, **Dada**), tombol reset kamera, serta pencahayaan studio 4-lampu dengan *PMREM* 4-*softbox*.
+- **Mode 1 Warna & 2 Warna (Horizontal Yoke Split)**: Palet 8 warna kain Ripstop (*Khaki*, *Navy Blue*, *Merah Cabe*, *Biru Benhur*, *Merah Maroon*, *Abu Tua*, *Hijau Army Tua*, dan *Coklat Mahogany*) dengan potongan yoke horizontal. Pada mode **2 Warna**, warna **Kantong** dan **Tali Ring** dapat diatur mengikuti warna *Atas* atau *Bawah*.
+- **Bordir Nama & Jabatan Live (`Patch hitam` / `Bordir langsung`)**: Pembaruan *real-time* melalui *canvas texture* (`1024×376 px`) dengan opsi **Patch hitam** berbingkai atau **Bordir langsung** transparan langsung di atas kain Ripstop (jabatan bersifat opsional).
+- **Unggah Logo Depan & Desain Belakang + Hapus Latar Otomatis**: Mendukung `PNG`, `JPG`, `WEBP`, dan `SVG` dengan hapus background otomatis, slider sensitivitas latar (`10–80`), pengatur posisi X/Y & skala (`40%–150%`), serta mode **Geser di model 3D** berbasis *raycasting* UV.
+- **6 Pilihan Gantungan Kunci (Ganci) 3D pada 4 D-Ring** *(simulasi tampilan)*: Model 3D prosedural (*Strap*, *Paracord*, *Kompas*, *Peluit*, *Akrilik*, dan *Kulit*) dengan *raycast clearance* anti-*clipping* dan ayunan gravitasi halus.
+- **Unduh Mockup Resolusi Tinggi (PNG)**: Pratinjau langsung untuk **Depan & belakang** (lembar spesifikasi studio `2400×1500 px`), **Sudut saat ini** (`1920×1440 px`), serta opsi **Latar transparan**.
+
+### 3. Pemesanan & Pembayaran Otomatis (`/pembayaran`)
+- **Form Pemesanan Paket KKN Mobile-First**: Tipografi *Syne* + *Space Grotesk*, kalkulasi harga otomatis untuk paket 1 warna & 2 warna, daftar anggota vertikal dengan biaya tambahan ukuran jumbo (`XXXL`+), dan *sticky summary bar*.
+- **Contoh Referensi File & Upload Besar**: Dilengkapi contoh visual *tap-to-zoom* untuk **Mockup Vest** dan **Design Lanyard (90 × 2 cm)** serta unggahan langsung ke Google Drive (*Resumable Upload*) terpisah untuk vendor **Vest** dan **Lanyard**.
+- **QRIS Dinamis, Google Sheets & Invoice Email**: Konversi QRIS statis menjadi QRIS dinamis (`CRC16-CCITT`) lengkap dengan 3 digit kode unik, sinkronisasi otomatis ke Master Google Sheets, pengiriman invoice HTML via Gmail SMTP, serta tombol konfirmasi WhatsApp Admin.
 
 ---
 
@@ -27,43 +36,73 @@ Aplikasi web konfigurator 3D *real-time* untuk rompi utilitas **ABC Supply** ber
 
 | Perintah | Fungsi |
 | :--- | :--- |
-| `npm install` | Memasang seluruh dependensi proyek (`three` & `vite`) |
-| `npm run dev` | Menjalankan server pengembangan Vite secara lokal |
-| `npx vite --host 0.0.0.0 --port 5173` | Menjalankan server dev agar bisa diakses dari HP/jaringan LAN |
-| `npm run build` | Mengompilasi aset produksi ke folder `dist/` |
-| `npm run preview` | Menjalankan pratinjau hasil build produksi di browser |
+| `npm install` | Memasang seluruh dependensi proyek |
+| `npm run dev` | Menjalankan server pengembangan Next.js secara lokal |
+| `npx next dev --hostname 0.0.0.0 --port 3000` | Menjalankan server dev agar dapat diakses dari HP/jaringan LAN |
+| `npx tsc --noEmit` | Pemeriksaan tipe TypeScript tanpa menghasilkan file build |
+| `npm run build` | Mengompilasi aplikasi produksi Next.js |
+| `npm run start` | Menjalankan server produksi hasil `npm run build` |
 
 ---
 
 ## Struktur Berkas
 
 ```text
-abc-supply-vest-3d/
+abc-supply-web/
+├── .env.example                      # Template variabel lingkungan (tanpa rahasia)
 ├── .gitignore
 ├── LICENSE
 ├── README.md
-├── index.html                        # Halaman utama konfigurator 3D & dialog ekspor mockup
+├── SETUP_GOOGLE.md                   # Panduan setup Google Drive OAuth, Sheets & Gmail SMTP
+├── next.config.mjs
 ├── package.json
 ├── package-lock.json
-├── vite.config.js                    # Konfigurasi Vite (base: './')
+├── postcss.config.mjs
+├── tailwind.config.ts
+├── tsconfig.json
+├── scripts/
+│   └── get-google-token.mjs          # Helper generator Google OAuth Refresh Token
 ├── public/
 │   ├── draco/                        # Decoder & wrapper Draco WebAssembly untuk GLB
+│   ├── examples/                     # Contoh visual mockup vest & desain lanyard
 │   ├── models/
 │   │   └── vest_kkn_web.glb          # Model 3D rompi utilitas terkompresi Draco
-│   └── thumbs/                       # Thumbnail 4 preset sudut kamera (depan, 3/4, belakang, dada)
+│   └── thumbs/                       # Thumbnail 4 preset sudut kamera
 └── src/
-    ├── main.js                       # Entry point UI, kontrol warna, bordir, ganci & ekspor PNG
+    ├── app/
+    │   ├── layout.tsx                # Root layout & Google Fonts (Hanken, League Spartan, Michroma, Syne, Space Grotesk)
+    │   ├── globals.css               # Base Tailwind CSS & mobile input rules
+    │   ├── page.tsx                  # Portal pilihan layanan & link media sosial
+    │   ├── mockup/page.tsx           # Halaman konfigurator 3D
+    │   ├── pembayaran/page.tsx       # Halaman pemesanan & pembayaran QRIS Dinamis
+    │   └── api/
+    │       ├── pricing/route.ts      # Endpoint tarif dari Google Sheets / default
+    │       └── orders/
+    │           ├── init/route.ts     # Pembuatan folder 2 vendor & sesi resumable upload Drive
+    │           └── finalize/route.ts # Finalisasi harga, QRIS Dinamis, Sheets & Gmail invoice
+    ├── components/
+    │   ├── VestConfigurator.tsx      # UI interaktif konfigurator 3D & dialog ekspor PNG
+    │   └── pembayaran/
+    │       ├── OrderForm.tsx         # Form 13 field, kartu anggota, kalkulasi & submit
+    │       ├── FileUploadCard.tsx    # Upload card + pratinjau contoh & lightbox
+    │       └── InvoiceSuccessView.tsx# Halaman invoice, QRIS Dinamis & tombol WhatsApp Admin
+    ├── lib/
+    │   ├── pricing.ts                # Logika tarif, ukuran jumbo & formatter Rupiah
+    │   ├── qris.ts                   # Generator QRIS Dinamis (CRC16-CCITT)
+    │   ├── google.ts                 # Integrasi OAuth 2.0 Google Drive & Sheets
+    │   └── email.ts                  # Template & pengirim invoice HTML via Gmail SMTP
     ├── scene/
-    │   ├── vestViewer.js             # Engine Three.js, kamera, rig lampu, anchor D-ring & snapshot offscreen
-    │   ├── keychains.js              # 6 model 3D prosedural gantungan kunci (ganci) & metadata ring
-    │   ├── mockupExporter.js         # Kompositor lembar spesifikasi & pengunduh file PNG
-    │   ├── nameplateCanvas.js        # Generator tekstur kanvas bordir nama & jabatan
+    │   ├── vestViewer.js             # Engine Three.js, yoke-split shader, D-ring & snapshot offscreen
+    │   ├── keychains.js              # 6 model 3D prosedural gantungan kunci (ganci)
+    │   ├── mockupExporter.js         # Kompositor lembar spesifikasi & pengunduh PNG
+    │   ├── nameplateCanvas.js        # Generator tekstur bordir (patch hitam & bordir langsung)
     │   ├── artworkCanvas.js          # Mapper kanvas & transformasi logo depan / desain belakang
-    │   └── removeBackground.js       # Algoritma hapus background otomatis untuk gambar unggahan
+    │   └── removeBackground.js       # Algoritma hapus background otomatis
     └── styles/
         ├── tokens.css                # Token desain OKLCH, spasi, tipografi & warna kain
-        ├── base.css                  # Reset CSS, utilitas kontainer & prefers-reduced-motion
-        └── app.css                   # Layout panggung 3D, panel HUD, kontrol ganci & dialog ekspor
+        ├── base.css                  # Reset CSS & prefers-reduced-motion
+        ├── portal.css                # Styling halaman portal awal (`/`)
+        └── app.css                   # Styling konfigurator 3D (`/mockup`)
 ```
 
 ---
@@ -74,33 +113,22 @@ abc-supply-vest-3d/
 - Browser modern dengan dukungan **WebGL**
 
 ```bash
-git clone https://github.com/Abaimann/abc-supply-vest-3d.git
-cd abc-supply-vest-3d
+git clone https://github.com/Abaimann/abc-supply-web.git
+cd abc-supply-web
 npm install
+cp .env.example .env.local
+# Isi kredensial di .env.local (lihat SETUP_GOOGLE.md)
 npm run dev
 ```
 
 ---
 
-## Konfigurasi Deploy
+## Deploy ke Vercel
 
-Proyek bersifat *fully static* setelah di-build dan siap di-deploy ke **Vercel**, **Netlify**, **Cloudflare Pages**, maupun hosting statis lainnya:
-
-| Pengaturan | Nilai |
-| :--- | :--- |
-| **Build command** | `npm run build` |
-| **Output / Publish directory** | `dist` |
-| **Base path** | `./` (sudah diatur di `vite.config.js`) |
-
----
-
-## Teknologi yang Digunakan
-
-- **Three.js `0.170`** (`OrbitControls`, `GLTFLoader`, `DRACOLoader`, `PMREMGenerator`)
-- **Vite `6`** (bundling & dev server)
-- **HTML5 & Vanilla CSS3** (CSS Custom Properties OKLCH, Grid, Flexbox, `<dialog>`)
-- **Vanilla JavaScript (ES6+)** (Canvas 2D Texture Generation, Offscreen Snapshot, Raycasting)
-- **Google Fonts** (*League Spartan*, *Hanken Grotesk*, *Michroma*)
+1. Import repository `Abaimann/abc-supply-web` di [Vercel](https://vercel.com/) — framework otomatis terdeteksi sebagai **Next.js**.
+2. Salin seluruh variabel dari [`.env.example`](.env.example) ke **Settings → Environment Variables** (jangan pernah commit `.env.local`).
+3. Ikuti panduan [SETUP_GOOGLE.md](SETUP_GOOGLE.md) untuk mengaktifkan upload Google Drive, Google Sheets, dan invoice email otomatis.
+4. Klik **Deploy**.
 
 ---
 
