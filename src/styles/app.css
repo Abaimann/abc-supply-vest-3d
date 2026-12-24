@@ -109,18 +109,6 @@ body {
   transform: translateY(1px);
 }
 
-.nav-btn--catalog {
-  background: var(--color-paper-3);
-  border-color: var(--color-rule);
-  color: var(--color-ink);
-}
-
-.nav-btn--catalog:hover {
-  background: var(--color-paper);
-  border-color: var(--color-accent);
-  color: var(--color-ink);
-}
-
 .topbar__actions {
   display: flex;
   align-items: center;
@@ -841,6 +829,125 @@ button:disabled,
   background: var(--color-paper-3);
 }
 
+/* Mockup Download Trigger & Export Dialog */
+.btn-download-trigger,
+.btn-download-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  border: var(--rule-hair) solid var(--color-accent);
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.btn-download-trigger {
+  min-height: 38px;
+  padding: var(--space-0) var(--space-sm);
+}
+
+.btn-download-primary {
+  flex: 1;
+  min-height: 40px;
+  padding: var(--space-0) var(--space-md);
+}
+
+.btn-download-trigger:hover:not(:disabled),
+.btn-download-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-accent) 86%, var(--color-paper));
+  border-color: color-mix(in oklab, var(--color-accent) 86%, var(--color-paper));
+}
+
+.btn-download-trigger:disabled,
+.btn-download-primary:disabled {
+  background: var(--color-paper-3);
+  border-color: var(--color-rule);
+  color: var(--color-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.btn-download-trigger:active:not(:disabled),
+.btn-download-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.export-dialog {
+  width: calc(100% - var(--space-lg));
+  max-width: 520px;
+  padding: var(--space-0);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+
+.export-dialog::backdrop {
+  background: var(--color-panel-glass);
+}
+
+.export-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.export-dialog__title {
+  margin: var(--space-0);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.export-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.export-preview-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-control);
+  background: var(--color-paper);
+  overflow: hidden;
+}
+
+.export-preview-frame.is-transparent {
+  background: repeating-conic-gradient(var(--color-paper-2) 0% 25%, var(--color-paper-3) 0% 50%)
+    50% / 18px 18px;
+}
+
+#export-preview-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  width: auto;
+  height: auto;
+}
+
+.export-dialog__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-top: var(--space-2xs);
+}
+
 /* Responsive Tablet & Mobile */
 @media (max-width: 68rem) {
   .stage-wrap {
@@ -888,5 +995,12 @@ button:disabled,
   .color-dock {
     flex-wrap: wrap;
     justify-content: center;
+  }
+}
+
+@media (max-width: 40rem) {
+  .btn-download-trigger {
+    padding: var(--space-0) var(--space-xs);
+    font-size: var(--text-xs);
   }
 }

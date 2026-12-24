@@ -93,7 +93,8 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
 
   const scene = new THREE.Scene();
   scene.environment = createStudioEnvironment(renderer);
-  scene.add(createFloorShadowDisc());
+  const floorDisc = createFloorShadowDisc();
+  scene.add(floorDisc);
 
   const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 25);
   camera.position.set(...CAMERA_PRESETS.persp.pos);
@@ -611,6 +612,53 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     }
   }
 
+  function captureViewCanvas({
+    preset = null,
+    width = 1400,
+    height = 1600,
+    includeFloorShadow = true,
+  } = {}) {
+    applyTargetColorsImmediate();
+
+    const prevPixelRatio = renderer.getPixelRatio();
+    const prevSize = renderer.getSize(new THREE.Vector2());
+    const prevFloorVis = floorDisc.visible;
+
+    const snapCam = camera.clone();
+    snapCam.aspect = width / height;
+    snapCam.updateProjectionMatrix();
+
+    if (preset === 'front') {
+      snapCam.position.set(0, 0.0, 1.34);
+      snapCam.lookAt(0, -0.025, 0);
+    } else if (preset === 'back') {
+      snapCam.position.set(0, 0.02, -1.34);
+      snapCam.lookAt(0, -0.025, 0);
+    } else if (preset && CAMERA_PRESETS[preset]) {
+      snapCam.position.set(...CAMERA_PRESETS[preset].pos);
+      snapCam.lookAt(...CAMERA_PRESETS[preset].target);
+    }
+
+    floorDisc.visible = Boolean(includeFloorShadow);
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    renderer.render(scene, snapCam);
+
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    out.getContext('2d').drawImage(canvas, 0, 0, width, height);
+
+    floorDisc.visible = prevFloorVis;
+    renderer.setPixelRatio(prevPixelRatio);
+    renderer.setSize(prevSize.x, prevSize.y, false);
+    camera.aspect = Math.max(1, prevSize.x) / Math.max(1, prevSize.y);
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+
+    return out;
+  }
+
   function setAutoRotate(enabled) {
     autoRotateDesired = Boolean(enabled) && !prefersReducedMotion.matches;
     controls.autoRotate = autoRotateDesired;
@@ -806,6 +854,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     focusRing,
     setKeychain,
     clearAllKeychains,
+    captureViewCanvas,
     setAutoRotate,
     dispose() {
       cancelAnimationFrame(rafId);

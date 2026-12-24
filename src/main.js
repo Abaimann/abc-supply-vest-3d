@@ -1,6 +1,11 @@
 import { createVestViewer } from './scene/vestViewer.js';
 import { processUploadedArtwork } from './scene/removeBackground.js';
 import { RING_SLOTS, KEYCHAIN_CATALOG } from './scene/keychains.js';
+import {
+  composeMockupCanvas,
+  downloadCanvasAsPng,
+  buildMockupFilename,
+} from './scene/mockupExporter.js';
 
 const state = {
   preset: 'persp',
@@ -88,6 +93,23 @@ const btnClearAllGanci = document.getElementById('btn-clear-all-ganci');
 const ganciStatus = document.getElementById('ganci-status');
 const ringTabs = document.querySelectorAll('[data-ring-id]');
 const ganciBtns = document.querySelectorAll('[data-ganci]');
+
+const btnOpenDownload = document.getElementById('btn-open-download');
+const exportDialog = document.getElementById('export-dialog');
+const btnCloseExport = document.getElementById('btn-close-export');
+const btnCancelExport = document.getElementById('btn-cancel-export');
+const btnConfirmDownload = document.getElementById('btn-confirm-download');
+const exportPreviewFrame = document.getElementById('export-preview-frame');
+const exportPreviewCanvas = document.getElementById('export-preview-canvas');
+const exportModeBtns = document.querySelectorAll('[data-export-mode]');
+const chkExportTransparent = document.getElementById('chk-export-transparent');
+const exportMetaText = document.getElementById('export-meta-text');
+
+const exportState = {
+  mode: 'dual',
+  transparent: false,
+  renderedCanvas: null,
+};
 
 function syncGanciControls() {
   const slotMeta = RING_SLOTS.find((r) => r.id === activeRingId) || RING_SLOTS[2];
@@ -207,6 +229,7 @@ const viewer = createVestViewer({
   },
   onReady() {
     loadingBox.hidden = true;
+    if (btnOpenDownload) btnOpenDownload.disabled = false;
     viewer.setFabricColor(state.colorHex);
     syncUI();
   },
@@ -475,6 +498,124 @@ btnClearAllGanci?.addEventListener('click', () => {
   }
   viewer.clearAllKeychains();
   syncGanciControls();
+});
+
+function collectMockupMeta() {
+  const hasFrontCustom = Boolean(slotState.front.rawImage);
+  const hasBackCustom = Boolean(slotState.back.rawImage);
+  let artworkSummary = 'Depan & belakang bawaan';
+  if (hasFrontCustom && hasBackCustom) {
+    artworkSummary = 'Logo depan & belakang kustom';
+  } else if (hasFrontCustom) {
+    artworkSummary = 'Logo depan kustom';
+  } else if (hasBackCustom) {
+    artworkSummary = 'Desain belakang kustom';
+  }
+
+  const attached = RING_SLOTS.filter((slot) => ringKeychains[slot.id] && ringKeychains[slot.id] !== 'none');
+  let ganciSummary = 'Tanpa ganci';
+  if (attached.length === 1) {
+    const slot = attached[0];
+    const meta = KEYCHAIN_CATALOG.find((g) => g.id === ringKeychains[slot.id]);
+    ganciSummary = `${meta ? meta.fullName : ringKeychains[slot.id]} (${slot.label})`;
+  } else if (attached.length > 1) {
+    ganciSummary = `${attached.length} ganci terpasang`;
+  }
+
+  return {
+    colorName: state.colorName,
+    colorHex: state.colorHex,
+    name: state.name,
+    role: state.role,
+    artworkSummary,
+    ganciSummary,
+  };
+}
+
+function refreshExportPreview() {
+  if (!exportPreviewCanvas) return;
+  const fullCanvas = composeMockupCanvas({
+    viewer,
+    mode: exportState.mode,
+    transparent: exportState.transparent,
+    meta: collectMockupMeta(),
+  });
+  exportState.renderedCanvas = fullCanvas;
+
+  const previewW = Math.min(960, fullCanvas.width);
+  const previewH = Math.round((fullCanvas.height / fullCanvas.width) * previewW);
+  exportPreviewCanvas.width = previewW;
+  exportPreviewCanvas.height = previewH;
+  const pCtx = exportPreviewCanvas.getContext('2d');
+  pCtx.clearRect(0, 0, previewW, previewH);
+  pCtx.drawImage(fullCanvas, 0, 0, previewW, previewH);
+
+  exportPreviewFrame?.classList.toggle('is-transparent', exportState.transparent);
+
+  exportModeBtns.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.exportMode === exportState.mode));
+  });
+  if (chkExportTransparent) {
+    chkExportTransparent.checked = exportState.transparent;
+  }
+  if (exportMetaText) {
+    const kind = exportState.transparent
+      ? 'PNG latar transparan'
+      : exportState.mode === 'dual'
+        ? 'PNG lembar spesifikasi'
+        : 'PNG tangkapan studio';
+    exportMetaText.textContent = `${fullCanvas.width} × ${fullCanvas.height} px · ${kind}`;
+  }
+}
+
+btnOpenDownload?.addEventListener('click', () => {
+  if (!exportDialog) return;
+  refreshExportPreview();
+  exportDialog.showModal();
+});
+
+exportModeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const nextMode = btn.dataset.exportMode;
+    if (!nextMode || nextMode === exportState.mode) return;
+    exportState.mode = nextMode;
+    refreshExportPreview();
+  });
+});
+
+chkExportTransparent?.addEventListener('change', () => {
+  exportState.transparent = chkExportTransparent.checked;
+  refreshExportPreview();
+});
+
+btnConfirmDownload?.addEventListener('click', async () => {
+  if (!exportState.renderedCanvas) return;
+  btnConfirmDownload.disabled = true;
+  const prevLabel = btnConfirmDownload.textContent;
+  btnConfirmDownload.textContent = 'Mengunduh...';
+  try {
+    const filename = buildMockupFilename({
+      mode: exportState.mode,
+      transparent: exportState.transparent,
+      colorName: state.colorName,
+    });
+    await downloadCanvasAsPng(exportState.renderedCanvas, filename);
+    exportDialog?.close();
+  } catch (err) {
+    console.error('Gagal mengunduh mockup:', err);
+    if (exportMetaText) {
+      exportMetaText.textContent = 'Gagal membuat file PNG. Coba ulangi.';
+    }
+  } finally {
+    btnConfirmDownload.disabled = false;
+    btnConfirmDownload.textContent = prevLabel;
+  }
+});
+
+btnCloseExport?.addEventListener('click', () => exportDialog?.close());
+btnCancelExport?.addEventListener('click', () => exportDialog?.close());
+exportDialog?.addEventListener('click', (e) => {
+  if (e.target === exportDialog) exportDialog.close();
 });
 
 document.getElementById('btn-retry-load').addEventListener('click', () => {

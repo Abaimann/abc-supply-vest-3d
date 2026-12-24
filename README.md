@@ -1,11 +1,10 @@
-# ABC Supply — Katalog & Konfigurator 3D Rompi Utilitas
+# ABC Supply — Konfigurator 3D Rompi Utilitas
 
-Aplikasi web interaktif untuk menampilkan katalog rompi utilitas **ABC Supply** sekaligus melakukan kustomisasi mockup 3D secara langsung di browser menggunakan **Three.js** dan **Vite**.
+Aplikasi web interaktif untuk melakukan kustomisasi mockup 3D rompi utilitas **ABC Supply** secara langsung di browser menggunakan **Three.js** dan **Vite**.
 
-## Halaman
+## Halaman Utama
 
-- **Katalog Utama (`index.html`)** — Halaman awal yang menampilkan koleksi rompi utilitas (tampak depan & belakang) dengan tautan langsung menuju konfigurator 3D.
-- **Konfigurator 3D (`mockup.html`)** — Pratinjau rompi Ripstop 3D interaktif yang dapat diputar 360° dan di-zoom.
+- **Konfigurator 3D (`index.html`)** — Pratinjau rompi Ripstop 3D interaktif yang dapat diputar 360° dan di-zoom langsung saat web dibuka.
 
 ## Fitur Utama
 

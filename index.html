@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ABC Supply: Katalog Koleksi Vest</title>
+    <title>ABC Supply: Konfigurator 3D Rompi Utilitas</title>
     <meta
       name="description"
-      content="Katalog koleksi vest custom ABC Supply berbahan Ripstop dengan furing jaring, meliputi vest utilitas, tactical, organisasi, proyek, dan harian."
+      content="Konfigurator 3D interaktif rompi utilitas ABC Supply kain Ripstop dengan furing jaring, 8 pilihan warna, bordir nama, hapus background otomatis, dan atur posisi logo 3D."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,121 +14,358 @@
       href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=League+Spartan:wght@600;700&family=Michroma&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/styles/catalog.css" />
+    <link rel="stylesheet" href="./src/styles/app.css" />
   </head>
   <body>
-    <header class="cat-header">
-      <div class="container cat-header__inner">
-        <a class="cat-wordmark" href="./index.html">ABC SUPPLY</a>
+    <div class="app-shell">
+      <div class="stage-backdrop" aria-hidden="true"></div>
 
-        <div class="cat-header__actions">
-          <a class="btn-dark-pill" href="./mockup.html">Buat Mockup 3D</a>
+      <header class="topbar">
+        <div class="container topbar__inner">
+          <a class="wordmark" href="#stage">ABC SUPPLY</a>
+
+          <nav class="topbar__nav" aria-label="Sudut tampilan dan kontrol kamera">
+            <button type="button" class="nav-btn" data-preset="front" aria-pressed="false">Depan</button>
+            <button type="button" class="nav-btn" data-preset="back" aria-pressed="false">Belakang</button>
+            <button type="button" class="nav-btn" data-preset="chest" aria-pressed="false">Detail dada</button>
+            <button type="button" class="nav-btn" id="btn-autorotate" aria-pressed="false">Putar otomatis</button>
+          </nav>
+
+          <div class="topbar__actions">
+            <button
+              type="button"
+              class="btn-download-trigger"
+              id="btn-open-download"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <span>Unduh mockup</span>
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              id="btn-reset-cam"
+              aria-label="Reset kamera ke sudut awal"
+              title="Reset sudut kamera"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <main class="container cat-main">
-      <!-- Collection Hero Banner -->
-      <section class="cat-banner" aria-labelledby="catalog-title">
-        <div class="cat-banner__copy">
-          <h1 id="catalog-title" class="cat-banner__title">Koleksi Vest ABC Supply</h1>
-          <p class="cat-banner__sub">
-            Lini vest Ripstop furing jaring dalam 8 warna dan mockup 3D.
-          </p>
-          <a class="btn-dark-pill" href="./mockup.html">Coba Mockup 3D Vest</a>
-        </div>
+      <main id="stage" class="stage-wrap">
+        <div class="canvas-layer">
+          <canvas id="vest-canvas" aria-label="Model 3D interaktif Rompi ABC Supply"></canvas>
 
-        <div class="cat-banner__visual">
-          <img
-            class="cat-banner__img"
-            src="./catalog/vest_hero.png"
-            alt="Vest Utilitas Ripstop KKN Desa Penari produksi ABC Supply"
-            width="420"
-            height="520"
-          />
-        </div>
-      </section>
+          <div class="stage-status" id="stage-loading" role="status" aria-live="polite">
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-bar" id="loading-bar"></div>
+            </div>
+            <p class="status-label" id="loading-text">Memuat model 3D rompi (0%)</p>
+          </div>
 
-      <!-- 4-Column Product Grid -->
-      <section aria-label="Daftar koleksi vest">
-        <div class="cat-grid" id="catalog-grid">
+          <div class="stage-status" id="stage-error" role="alert" hidden>
+            <p class="status-label">Model 3D tidak dapat dimuat di browser ini.</p>
+            <button type="button" class="btn-secondary" id="btn-retry-load">Muat ulang halaman</button>
+          </div>
+
           <noscript>
-            <article class="product-card">
-              <div class="product-media">
-                <img class="product-img" src="./catalog/real/kkn_aksara_front.jpg" alt="Vest KKN Kolaborasi Aksara" width="360" height="480" />
-              </div>
-              <h2 class="product-title">Vest KKN Kolaborasi Aksara</h2>
-              <p class="product-desc">Vest navy 4 saku cargo dengan furing jaring dalam, 4 D-ring metal, dan bordir KKN Kolaborasi Aksara.</p>
-            </article>
+            <div class="noscript-fallback">
+              <img src="./thumbs/thumb_front.png" alt="Pratinjau Rompi Maroon ABC Supply" width="280" height="280" />
+              <p>Aktifkan JavaScript untuk memutar model 3D dan mengganti warna rompi secara interaktif.</p>
+            </div>
           </noscript>
         </div>
-      </section>
-    </main>
 
-    <!-- Product Quick Detail Dialog -->
-    <dialog class="detail-dialog" id="product-dialog" aria-labelledby="dialog-product-title">
-      <div class="dialog-head">
-        <h2 id="dialog-product-title">Detail Produk</h2>
-        <button type="button" class="dialog-close" id="btn-close-dialog" aria-label="Tutup detail produk">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <div class="container hud-container">
+          <!-- Left Editorial Rail -->
+          <section class="hud-left" aria-label="Identitas produk, spesifikasi bahan, dan sudut kamera">
+            <div class="hero-block">
+              <h1 class="hero-title">BUAT<br />MOCK UP<br />VEST</h1>
+              <p class="hero-sub">
+                Rompi utilitas kain Ripstop dengan furing jaring dan bordir timbul kustom.
+              </p>
+              <p class="drag-hint">Geser untuk putar 360° · gulir untuk zoom</p>
+            </div>
+
+            <section class="panel-card left-specs" aria-label="Spesifikasi bahan">
+              <h2 class="panel-title">Spesifikasi bahan</h2>
+              <div class="panel-body">
+                <ul class="spec-list">
+                  <li><span>Kain luar</span><span>Ripstop</span></li>
+                  <li><span>Furing dalam</span><span>Jaring (mesh)</span></li>
+                  <li><span>Saku depan</span><span>4 cargo bellows + flap</span></li>
+                  <li><span>Resleting</span><span>Vislon hitam penuh</span></li>
+                  <li><span>Bordir</span><span>Timbul 3D depan &amp; punggung</span></li>
+                </ul>
+              </div>
+            </section>
+
+            <div class="vault-block">
+              <span class="section-label">Sudut pandang</span>
+              <div class="thumb-grid" role="group" aria-label="Pilihan sudut kamera">
+                <button type="button" class="thumb-btn" data-preset="front" aria-pressed="false">
+                  <img src="./thumbs/thumb_front.png" alt="Tampak depan" width="60" height="60" />
+                  <span>Depan</span>
+                </button>
+                <button type="button" class="thumb-btn" data-preset="persp" aria-pressed="true">
+                  <img src="./thumbs/thumb_persp.png" alt="Tampak 3/4" width="60" height="60" />
+                  <span>3/4</span>
+                </button>
+                <button type="button" class="thumb-btn" data-preset="back" aria-pressed="false">
+                  <img src="./thumbs/thumb_back.png" alt="Tampak belakang" width="60" height="60" />
+                  <span>Belakang</span>
+                </button>
+                <button type="button" class="thumb-btn" data-preset="chest" aria-pressed="false">
+                  <img src="./thumbs/thumb_chest.png" alt="Detail dada" width="60" height="60" />
+                  <span>Dada</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Always-Visible Customization Column -->
+          <aside class="hud-right" aria-label="Kustomisasi bordir nama, gantungan kunci, serta unggah dan atur posisi logo">
+            <section class="panel-card" aria-label="Bordir nama">
+              <h2 class="panel-title">Bordir nama</h2>
+              <div class="panel-body">
+                <div class="field-row-2">
+                  <div class="field-group">
+                    <label for="input-name">Nama di dada</label>
+                    <input
+                      id="input-name"
+                      class="text-input"
+                      type="text"
+                      value="[Nama]"
+                      maxlength="18"
+                      placeholder="[Nama]"
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label for="input-role">Jabatan</label>
+                    <input
+                      id="input-role"
+                      class="text-input"
+                      type="text"
+                      value="Anggota"
+                      maxlength="16"
+                      placeholder="Anggota"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel-card" aria-label="Gantungan kunci">
+              <h2 class="panel-title">Gantungan kunci (Ganci)</h2>
+              <div class="panel-body">
+                <div class="slider-head">
+                  <span class="field-label">Posisi ring</span>
+                  <span class="num" id="ring-pos-readout">Kanan dalam</span>
+                </div>
+                <div class="ring-tabs" role="group" aria-label="Pilih ring D di rompi">
+                  <button type="button" class="ring-tab" data-ring-id="ring-1" aria-pressed="false" title="Ring kiri luar">Ring 1</button>
+                  <button type="button" class="ring-tab" data-ring-id="ring-2" aria-pressed="false" title="Ring kiri dalam">Ring 2</button>
+                  <button type="button" class="ring-tab" data-ring-id="ring-3" aria-pressed="true" title="Ring kanan dalam">Ring 3</button>
+                  <button type="button" class="ring-tab" data-ring-id="ring-4" aria-pressed="false" title="Ring kanan luar">Ring 4</button>
+                </div>
+
+                <div class="ganci-grid" role="group" aria-label="Pilihan gantungan kunci">
+                  <button type="button" class="ganci-btn" data-ganci="strap" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <circle cx="12" cy="5" r="2.5" />
+                      <path d="M9 9h6v11l-3-2-3 2V9z" />
+                    </svg>
+                    <span>Strap</span>
+                  </button>
+                  <button type="button" class="ganci-btn" data-ganci="carabiner" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <path d="M10 3h4a4 4 0 0 1 4 4v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V7a4 4 0 0 1 4-4z" />
+                      <path d="M18 8v3" />
+                      <path d="M10 17v4m4-4v4" />
+                    </svg>
+                    <span>Paracord</span>
+                  </button>
+                  <button type="button" class="ganci-btn" data-ganci="compass" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <circle cx="12" cy="14" r="7" />
+                      <path d="M12 3v4" />
+                      <polygon points="15,11 13,15 9,17 11,13" />
+                    </svg>
+                    <span>Kompas</span>
+                  </button>
+                  <button type="button" class="ganci-btn" data-ganci="whistle" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <rect x="8" y="8" width="8" height="12" rx="2" />
+                      <path d="M12 3v5" />
+                      <path d="M10 12h4" />
+                    </svg>
+                    <span>Peluit</span>
+                  </button>
+                  <button type="button" class="ganci-btn" data-ganci="acrylic" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <circle cx="12" cy="4.5" r="2" />
+                      <path d="M7 8h10v8l-5 5-5-5V8z" />
+                    </svg>
+                    <span>Akrilik</span>
+                  </button>
+                  <button type="button" class="ganci-btn" data-ganci="leather" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <path d="M9 4h6l1.5 8a4.5 4.5 0 0 1-9 0L9 4z" />
+                      <circle cx="12" cy="17.5" r="2.5" />
+                    </svg>
+                    <span>Kulit</span>
+                  </button>
+                </div>
+
+                <div class="art-action-row">
+                  <button type="button" class="btn-mode-toggle" id="btn-focus-ring">Lihat ring</button>
+                  <button type="button" class="btn-reset-art" id="btn-remove-ganci" disabled>Lepas</button>
+                  <button type="button" class="btn-reset-art" id="btn-clear-all-ganci" hidden>Lepas semua</button>
+                </div>
+                <p class="upload-status" id="ganci-status">Ring 3: Belum dipasang</p>
+              </div>
+            </section>
+
+            <section class="panel-card" aria-label="Unggah logo dan atur posisi">
+              <h2 class="panel-title">Logo depan &amp; desain belakang</h2>
+              <div class="panel-body">
+                <div class="slot-tabs" role="group" aria-label="Pilih sisi logo">
+                  <button type="button" class="slot-tab" data-art-tab="front" aria-pressed="true">Logo depan</button>
+                  <button type="button" class="slot-tab" data-art-tab="back" aria-pressed="false">Desain belakang</button>
+                </div>
+
+                <div class="upload-controls">
+                  <label class="upload-btn" id="label-upload-art" for="input-front-logo">Unggah logo depan</label>
+                  <input
+                    id="input-front-logo"
+                    class="sr-only"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  />
+                  <input
+                    id="input-back-design"
+                    class="sr-only"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  />
+                  <button type="button" class="btn-reset-art" id="btn-reset-art" hidden>Reset</button>
+                </div>
+                <p class="upload-status" id="art-status">Bawaan: KKN Desa Penari</p>
+
+                <label class="check-row">
+                  <input type="checkbox" id="chk-remove-bg" checked />
+                  <span>Hapus background otomatis</span>
+                </label>
+
+                <div class="slider-stack">
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <label for="range-bg-tol">Sensitivitas hapus latar</label>
+                      <span class="num" id="val-bg-tol">32</span>
+                    </div>
+                    <input id="range-bg-tol" class="range-input" type="range" min="10" max="80" value="32" disabled />
+                  </div>
+
+                  <div class="art-action-row">
+                    <button type="button" class="btn-mode-toggle" id="btn-drag-logo" aria-pressed="false" disabled>
+                      Geser di model 3D
+                    </button>
+                    <button type="button" class="btn-reset-art" id="btn-center-art" disabled>
+                      Tengah
+                    </button>
+                  </div>
+
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <label for="range-pos-x">Geser kiri / kanan</label>
+                      <span class="num" id="val-pos-x">0</span>
+                    </div>
+                    <input id="range-pos-x" class="range-input" type="range" min="-100" max="100" value="0" disabled />
+                  </div>
+
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <label for="range-pos-y">Geser bawah / atas</label>
+                      <span class="num" id="val-pos-y">0</span>
+                    </div>
+                    <input id="range-pos-y" class="range-input" type="range" min="-100" max="100" value="0" disabled />
+                  </div>
+
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <label for="range-scale">Ukuran logo</label>
+                      <span class="num" id="val-scale">100%</span>
+                    </div>
+                    <input id="range-scale" class="range-input" type="range" min="40" max="150" value="100" disabled />
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
+
+          <!-- Bottom Center Color Dock (8 Curated Fabric Colors) -->
+          <section class="hud-bottom" aria-label="Pilihan warna kain">
+            <div class="color-dock">
+              <span class="color-dock__label">Warna kain</span>
+              <div class="swatch-list" role="group" aria-label="Palet 8 warna kain rompi">
+                <button type="button" class="swatch-btn swatch--khaki" data-color="#A69374" data-name="Khaki" aria-pressed="false" aria-label="Khaki" title="Khaki"></button>
+                <button type="button" class="swatch-btn swatch--navy" data-color="#16243D" data-name="Navy Blue" aria-pressed="false" aria-label="Navy Blue" title="Navy Blue"></button>
+                <button type="button" class="swatch-btn swatch--chili" data-color="#B81D24" data-name="Merah Cabe" aria-pressed="false" aria-label="Merah Cabe" title="Merah Cabe"></button>
+                <button type="button" class="swatch-btn swatch--benhur" data-color="#1B439B" data-name="Biru Benhur" aria-pressed="false" aria-label="Biru Benhur" title="Biru Benhur"></button>
+                <button type="button" class="swatch-btn swatch--maroon" data-color="#68091A" data-name="Merah Maroon" aria-pressed="true" aria-label="Merah Maroon" title="Merah Maroon"></button>
+                <button type="button" class="swatch-btn swatch--dark-gray" data-color="#3E4249" data-name="Abu Tua" aria-pressed="false" aria-label="Abu Tua" title="Abu Tua"></button>
+                <button type="button" class="swatch-btn swatch--dark-army" data-color="#263523" data-name="Hijau Army Tua" aria-pressed="false" aria-label="Hijau Army Tua" title="Hijau Army Tua"></button>
+                <button type="button" class="swatch-btn swatch--mahogany" data-color="#4A231E" data-name="Coklat Mahogany" aria-pressed="false" aria-label="Coklat Mahogany" title="Coklat Mahogany"></button>
+              </div>
+            </div>
+            <span class="color-active-readout" id="color-readout">Aktif: Merah Maroon</span>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <dialog class="export-dialog" id="export-dialog" aria-labelledby="export-dialog-title">
+      <div class="export-dialog__head">
+        <h2 class="export-dialog__title" id="export-dialog-title">Unduh mockup vest</h2>
+        <button type="button" class="icon-btn" id="btn-close-export" aria-label="Tutup dialog unduh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
       </div>
 
-      <div class="dialog-body">
-        <div class="dialog-media-col">
-          <div class="dialog-stage" id="dialog-stage">
-            <img id="dialog-main-img" src="./catalog/real/kkn_aksara_front.jpg" alt="Pratinjau produk" width="360" height="480" />
-          </div>
-          <div class="dialog-thumbs" id="dialog-thumbs" hidden></div>
+      <div class="export-dialog__body">
+        <div class="export-preview-frame" id="export-preview-frame">
+          <canvas id="export-preview-canvas" aria-label="Pratinjau gambar mockup"></canvas>
         </div>
 
-        <div class="dialog-info-col">
-          <p class="dialog-summary" id="dialog-summary"></p>
-          <dl class="dialog-specs" id="dialog-specs"></dl>
-          <div class="dialog-actions">
-            <a class="btn-dark-pill" id="dialog-mockup-link" href="./mockup.html">Buka Mockup 3D</a>
-            <button type="button" class="btn-outline-pill" id="btn-dialog-done">Tutup</button>
-          </div>
+        <div class="slot-tabs" role="group" aria-label="Pilih format tampilan mockup">
+          <button type="button" class="slot-tab" data-export-mode="dual" aria-pressed="true">Depan &amp; belakang</button>
+          <button type="button" class="slot-tab" data-export-mode="current" aria-pressed="false">Sudut saat ini</button>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" id="chk-export-transparent" />
+          <span>Latar transparan (PNG tanpa background)</span>
+        </label>
+
+        <p class="upload-status" id="export-meta-text">2400 × 1500 px · PNG lembar spesifikasi</p>
+
+        <div class="export-dialog__actions">
+          <button type="button" class="btn-secondary" id="btn-cancel-export">Batal</button>
+          <button type="button" class="btn-download-primary" id="btn-confirm-download">Unduh PNG</button>
         </div>
       </div>
     </dialog>
 
-    <!-- Cititex-Inspired Dark Obsidian Footer -->
-    <footer class="cat-footer">
-      <div class="container">
-        <div class="cat-footer__grid">
-          <div>
-            <div class="footer-wordmark">ABC SUPPLY</div>
-            <p class="footer-desc">
-              Katalog koleksi produksi vest utilitas, tactical, organisasi, proyek, dan harian dengan sistem mockup 3D interaktif.
-            </p>
-          </div>
-
-          <div>
-            <h2 class="footer-heading">Tautan Cepat</h2>
-            <ul class="footer-links">
-              <li><a href="#catalog-grid">Koleksi Vest</a></li>
-              <li><a href="./mockup.html">Studio Mockup 3D</a></li>
-            </ul>
-          </div>
-
-          <div class="footer-cta-box">
-            <h2 class="footer-heading">Studio Mockup 3D</h2>
-            <p>
-              Putar vest 360 derajat, ganti 8 warna kain Ripstop, edit bordir nama, dan unggah logo depan maupun desain belakang Anda sendiri.
-            </p>
-            <a class="btn-footer-light" href="./mockup.html">Buka Studio 3D Sekarang</a>
-          </div>
-        </div>
-
-        <p class="cat-footer__bottom">
-          ABC Supply Vest Catalog &amp; 3D Studio.
-        </p>
-      </div>
-    </footer>
-
-    <script type="module" src="/src/catalog/catalogMain.js"></script>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
