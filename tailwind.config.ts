@@ -11,7 +11,7 @@ const config: Config = {
         sans: ['var(--font-next-body)', '"Hanken Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         display: ['var(--font-next-display)', '"League Spartan"', 'ui-sans-serif', 'sans-serif'],
         brand: ['var(--font-next-outlier)', '"Michroma"', 'ui-sans-serif', 'sans-serif'],
-        rebel: ['var(--font-next-rebel)', '"Syne"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        rebel: ['var(--font-next-rebel)', '"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         edgy: ['var(--font-next-edgy)', '"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {

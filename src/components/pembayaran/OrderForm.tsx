@@ -56,7 +56,7 @@ function uploadFileResumable(
   uploadUrl: string,
   file: File,
   onProgress: (loadedBytes: number) => void
-): Promise<void> {
+): Promise<{ fileId: string | null; fileUrl: string | null }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', uploadUrl, true);
@@ -67,7 +67,19 @@ function uploadFileResumable(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(file.size);
-        resolve();
+        let fileId: string | null = null;
+        try {
+          const parsed = JSON.parse(xhr.responseText || '{}') as { id?: string };
+          if (typeof parsed.id === 'string' && parsed.id.trim()) {
+            fileId = parsed.id.trim();
+          }
+        } catch {
+          // Ignore non-JSON upload responses
+        }
+        resolve({
+          fileId,
+          fileUrl: fileId ? `https://drive.google.com/file/d/${fileId}/view` : null,
+        });
       } else {
         reject(new Error(`Upload gagal (${xhr.status}) untuk ${file.name}`));
       }
@@ -360,6 +372,22 @@ export default function OrderForm() {
 
       // Step 2: Direct browser -> Google Drive Resumable Uploads (bypasses Vercel 4.5 MB limit)
       let driveUploaded = false;
+      const uploadedLinks: {
+        mockupUrl: string | null;
+        membersPdfUrl: string | null;
+        frontDesignUrl: string | null;
+        backDesignUrl: string | null;
+        lanyardUrl: string | null;
+        idCardUrls: string[];
+      } = {
+        mockupUrl: null,
+        membersPdfUrl: initData.membersPdfUrl || null,
+        frontDesignUrl: null,
+        backDesignUrl: null,
+        lanyardUrl: null,
+        idCardUrls: [],
+      };
+
       if (initData.driveConfigured && Array.isArray(initData.uploadSessions) && initData.uploadSessions.length > 0) {
         setSubmitStage('upload');
         const totalBytes = manifest.reduce((sum, item) => sum + Math.max(1, item.size), 0);
@@ -372,14 +400,22 @@ export default function OrderForm() {
 
         for (const session of initData.uploadSessions as Array<{
           id: string;
+          slot: string;
           uploadUrl: string;
         }>) {
           const item = manifest.find((m) => m.id === session.id);
           if (!item) continue;
-          await uploadFileResumable(session.uploadUrl, item.file, (loaded) => {
+          const uploaded = await uploadFileResumable(session.uploadUrl, item.file, (loaded) => {
             loadedMap.set(item.id, loaded);
             reportProgress();
           });
+          if (uploaded.fileUrl) {
+            if (item.slot === 'mockup') uploadedLinks.mockupUrl = uploaded.fileUrl;
+            else if (item.slot === 'frontDesign') uploadedLinks.frontDesignUrl = uploaded.fileUrl;
+            else if (item.slot === 'backDesign') uploadedLinks.backDesignUrl = uploaded.fileUrl;
+            else if (item.slot === 'lanyard') uploadedLinks.lanyardUrl = uploaded.fileUrl;
+            else if (item.slot === 'idCard') uploadedLinks.idCardUrls.push(uploaded.fileUrl);
+          }
         }
         driveUploaded = true;
       }
@@ -408,6 +444,7 @@ export default function OrderForm() {
           vestFolderUrl: initData.vestFolderUrl,
           lanyardFolderUrl: initData.lanyardFolderUrl,
           driveUploaded,
+          fileLinks: uploadedLinks,
           fileSummary: {
             mockup: mockupFiles[0]?.name,
             frontDesign: frontDesignFiles[0]?.name,

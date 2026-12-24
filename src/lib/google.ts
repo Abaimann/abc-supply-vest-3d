@@ -17,21 +17,30 @@ export const PRICING_TAB_NAME = 'Pengaturan Harga';
 export const ORDERS_HEADERS = [
   'Timestamp',
   'No. Invoice',
-  'Nama Pemesan',
-  'WhatsApp',
-  'Gmail',
+  'Email Address',
+  'Nama Lengkap Pemesan',
+  'Nomor WhatsApp',
   'Nama Kelompok',
   'Menu Vest',
-  'Warna Vest',
+  'Pilihan Warna Vest',
   'Total Pcs',
+  'Rekap Ukuran',
   'Rincian Jumbo',
+  'Mockup Vest',
+  'Nama, Jabatan, Ukuran (PDF)',
+  'Design Depan',
+  'Design Belakang',
+  'Design Lanyard',
+  'Design ID Card',
+  'Folder Vest',
+  'Folder Lanyard',
   'Total Harga',
-  'Skema Pembayaran',
   'Nominal Bayar (+Kode Unik)',
   'Sisa Tagihan',
-  'Status',
-  'Link Folder Vest',
-  'Link Folder Lanyard',
+  'Status Vest',
+  'Status Lanyard',
+  'Keterangan Bayar',
+  'Catatan Admin',
 ];
 
 const DEFAULT_PRICING_ROWS = [
@@ -102,7 +111,7 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
   }
 
   const metaRes = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties(sheetId,title)`,
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets(properties(sheetId,title,gridProperties),conditionalFormats)`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -115,32 +124,61 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
   }
 
   const meta = (await metaRes.json()) as {
-    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
+    sheets?: Array<{
+      properties?: {
+        sheetId?: number;
+        title?: string;
+        gridProperties?: { rowCount?: number; columnCount?: number; frozenRowCount?: number };
+      };
+      conditionalFormats?: unknown[];
+    }>;
   };
 
-  const existingTitles = new Set(
-    (meta.sheets ?? [])
-      .map((s) => s.properties?.title)
-      .filter((t): t is string => Boolean(t))
-  );
+  const sheetMap = new Map<
+    string,
+    {
+      sheetId: number;
+      rowCount: number;
+      columnCount: number;
+      frozenRowCount: number;
+      conditionalFormatsCount: number;
+    }
+  >();
+  for (const s of meta.sheets ?? []) {
+    const title = s.properties?.title;
+    const sheetId = s.properties?.sheetId;
+    if (!title || typeof sheetId !== 'number') continue;
+    sheetMap.set(title, {
+      sheetId,
+      rowCount: s.properties?.gridProperties?.rowCount ?? 1000,
+      columnCount: s.properties?.gridProperties?.columnCount ?? 26,
+      frozenRowCount: s.properties?.gridProperties?.frozenRowCount ?? 0,
+      conditionalFormatsCount: Array.isArray(s.conditionalFormats)
+        ? s.conditionalFormats.length
+        : 0,
+    });
+  }
 
-  const requests: Array<Record<string, unknown>> = [];
-  if (!existingTitles.has(ORDERS_TAB_NAME)) {
-    requests.push({
+  const createRequests: Array<Record<string, unknown>> = [];
+  if (!sheetMap.has(ORDERS_TAB_NAME)) {
+    createRequests.push({
       addSheet: {
-        properties: { title: ORDERS_TAB_NAME },
+        properties: {
+          title: ORDERS_TAB_NAME,
+          gridProperties: { rowCount: 1000, columnCount: ORDERS_HEADERS.length },
+        },
       },
     });
   }
-  if (!existingTitles.has(PRICING_TAB_NAME)) {
-    requests.push({
+  if (!sheetMap.has(PRICING_TAB_NAME)) {
+    createRequests.push({
       addSheet: {
         properties: { title: PRICING_TAB_NAME },
       },
     });
   }
 
-  if (requests.length > 0) {
+  if (createRequests.length > 0) {
     const batchRes = await fetch(
       `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
       {
@@ -149,7 +187,7 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ requests }),
+        body: JSON.stringify({ requests: createRequests }),
         cache: 'no-store',
       }
     );
@@ -158,11 +196,35 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
       const errText = await batchRes.text();
       throw new Error(`Gagal membuat tab Master Google Sheets (${batchRes.status}): ${errText}`);
     }
+
+    const createdData = (await batchRes.json()) as {
+      replies?: Array<{
+        addSheet?: {
+          properties?: {
+            sheetId?: number;
+            title?: string;
+            gridProperties?: { rowCount?: number; columnCount?: number; frozenRowCount?: number };
+          };
+        };
+      }>;
+    };
+    for (const reply of createdData.replies ?? []) {
+      const props = reply.addSheet?.properties;
+      if (props?.title && typeof props.sheetId === 'number') {
+        sheetMap.set(props.title, {
+          sheetId: props.sheetId,
+          rowCount: props.gridProperties?.rowCount ?? 1000,
+          columnCount: props.gridProperties?.columnCount ?? ORDERS_HEADERS.length,
+          frozenRowCount: props.gridProperties?.frozenRowCount ?? 0,
+          conditionalFormatsCount: 0,
+        });
+      }
+    }
   }
 
-  // Ensure Orders header row exists
+  // Ensure Orders header row (A1:Z1) matches the 26-column production schema
   const ordersCheckRes = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Q1`)}`,
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Z1`)}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -172,9 +234,43 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
     ? ((await ordersCheckRes.json()) as { values?: string[][] })
     : { values: [] };
 
-  if (!ordersCheck.values || ordersCheck.values.length === 0 || ordersCheck.values[0].length === 0) {
+  const currentHeader = ordersCheck.values?.[0] ?? [];
+  const headerMatches =
+    currentHeader.length === ORDERS_HEADERS.length &&
+    ORDERS_HEADERS.every((h, idx) => String(currentHeader[idx] ?? '').trim() === h);
+
+  const ordersInfo = sheetMap.get(ORDERS_TAB_NAME);
+  if (ordersInfo && ordersInfo.columnCount < ORDERS_HEADERS.length) {
     await fetch(
-      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Q1`)}?valueInputOption=RAW`,
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: [
+            {
+              updateSheetProperties: {
+                properties: {
+                  sheetId: ordersInfo.sheetId,
+                  gridProperties: { columnCount: ORDERS_HEADERS.length },
+                },
+                fields: 'gridProperties.columnCount',
+              },
+            },
+          ],
+        }),
+        cache: 'no-store',
+      }
+    );
+    ordersInfo.columnCount = ORDERS_HEADERS.length;
+  }
+
+  if (!headerMatches) {
+    await fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Z1`)}?valueInputOption=RAW`,
       {
         method: 'PUT',
         headers: {
@@ -185,6 +281,189 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
         cache: 'no-store',
       }
     );
+  }
+
+  // Apply frozen header, maroon header style, Rupiah format, dropdowns, and color rules on Orders
+  if (ordersInfo && (!headerMatches || ordersInfo.conditionalFormatsCount === 0 || ordersInfo.frozenRowCount < 1)) {
+    const sid = ordersInfo.sheetId;
+    const maxRow = Math.max(ordersInfo.rowCount, 1000);
+    const formatRequests: Array<Record<string, unknown>> = [
+      // Freeze header row
+      {
+        updateSheetProperties: {
+          properties: {
+            sheetId: sid,
+            gridProperties: { frozenRowCount: 1 },
+          },
+          fields: 'gridProperties.frozenRowCount',
+        },
+      },
+      // Style header row A1:Z1 (deep maroon fill, bold white centered text, wrap)
+      {
+        repeatCell: {
+          range: {
+            sheetId: sid,
+            startRowIndex: 0,
+            endRowIndex: 1,
+            startColumnIndex: 0,
+            endColumnIndex: ORDERS_HEADERS.length,
+          },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: { red: 0.478, green: 0.047, blue: 0.094 },
+              textFormat: {
+                foregroundColor: { red: 1, green: 1, blue: 1 },
+                bold: true,
+              },
+              horizontalAlignment: 'CENTER',
+              verticalAlignment: 'MIDDLE',
+              wrapStrategy: 'WRAP',
+            },
+          },
+          fields:
+            'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)',
+        },
+      },
+      // Format currency columns T2:V (Total Harga, Nominal Bayar, Sisa Tagihan)
+      {
+        repeatCell: {
+          range: {
+            sheetId: sid,
+            startRowIndex: 1,
+            endRowIndex: maxRow,
+            startColumnIndex: 19,
+            endColumnIndex: 22,
+          },
+          cell: {
+            userEnteredFormat: {
+              numberFormat: {
+                type: 'CURRENCY',
+                pattern: '"Rp "#,##0',
+              },
+            },
+          },
+          fields: 'userEnteredFormat.numberFormat',
+        },
+      },
+      // Dropdown Status Vest & Status Lanyard (W2:X)
+      {
+        setDataValidation: {
+          range: {
+            sheetId: sid,
+            startRowIndex: 1,
+            endRowIndex: maxRow,
+            startColumnIndex: 22,
+            endColumnIndex: 24,
+          },
+          rule: {
+            condition: {
+              type: 'ONE_OF_LIST',
+              values: [
+                { userEnteredValue: 'WAITING' },
+                { userEnteredValue: 'PROSES' },
+                { userEnteredValue: 'CLEAR' },
+              ],
+            },
+            showCustomUi: true,
+            strict: false,
+          },
+        },
+      },
+      // Dropdown Keterangan Bayar (Y2:Y)
+      {
+        setDataValidation: {
+          range: {
+            sheetId: sid,
+            startRowIndex: 1,
+            endRowIndex: maxRow,
+            startColumnIndex: 24,
+            endColumnIndex: 25,
+          },
+          rule: {
+            condition: {
+              type: 'ONE_OF_LIST',
+              values: [
+                { userEnteredValue: 'BELUM BAYAR (DP)' },
+                { userEnteredValue: 'DP' },
+                { userEnteredValue: 'BELUM BAYAR (LUNAS)' },
+                { userEnteredValue: 'LUNAS' },
+              ],
+            },
+            showCustomUi: true,
+            strict: false,
+          },
+        },
+      },
+    ];
+
+    if (ordersInfo.conditionalFormatsCount === 0) {
+      const statusRange = {
+        sheetId: sid,
+        startRowIndex: 1,
+        endRowIndex: maxRow,
+        startColumnIndex: 22,
+        endColumnIndex: 25,
+      };
+      const addRule = (
+        type: 'TEXT_EQ' | 'TEXT_CONTAINS',
+        value: string,
+        bg: { red: number; green: number; blue: number },
+        fg: { red: number; green: number; blue: number },
+        index: number
+      ) => ({
+        addConditionalFormatRule: {
+          index,
+          rule: {
+            ranges: [statusRange],
+            booleanRule: {
+              condition: {
+                type,
+                values: [{ userEnteredValue: value }],
+              },
+              format: {
+                backgroundColor: bg,
+                textFormat: { foregroundColor: fg, bold: true },
+              },
+            },
+          },
+        },
+      });
+
+      const greenBg = { red: 0.718, green: 0.882, blue: 0.804 };
+      const greenFg = { red: 0.059, green: 0.325, blue: 0.184 };
+      const blueBg = { red: 0.812, green: 0.886, blue: 0.953 };
+      const blueFg = { red: 0.067, green: 0.255, blue: 0.451 };
+      const yellowBg = { red: 1, green: 0.949, blue: 0.8 };
+      const yellowFg = { red: 0.498, green: 0.376, blue: 0 };
+      const redBg = { red: 0.957, green: 0.8, blue: 0.8 };
+      const redFg = { red: 0.561, green: 0.075, blue: 0.075 };
+
+      formatRequests.push(
+        addRule('TEXT_EQ', 'CLEAR', greenBg, greenFg, 0),
+        addRule('TEXT_EQ', 'LUNAS', greenBg, greenFg, 1),
+        addRule('TEXT_EQ', 'PROSES', blueBg, blueFg, 2),
+        addRule('TEXT_EQ', 'DP', blueBg, blueFg, 3),
+        addRule('TEXT_EQ', 'WAITING', yellowBg, yellowFg, 4),
+        addRule('TEXT_CONTAINS', 'BELUM BAYAR', redBg, redFg, 5)
+      );
+    }
+
+    const fmtRes = await fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ requests: formatRequests }),
+        cache: 'no-store',
+      }
+    );
+    if (!fmtRes.ok) {
+      const errText = await fmtRes.text();
+      console.error(`Gagal menerapkan formatting Google Sheets (${fmtRes.status}):`, errText);
+    }
   }
 
   // Ensure Pengaturan Harga seed rows exist
@@ -281,7 +560,7 @@ export async function appendOrderRowToSheets(rowValues: Array<string | number>):
   if (!spreadsheetId) throw new Error('SPREADSHEET_ID belum diatur.');
 
   const res = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A:Q`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A:Z`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
       method: 'POST',
       headers: {
@@ -373,6 +652,61 @@ export async function uploadSmallTextFile(
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`Gagal mengunggah ringkasan "${name}" (${res.status}): ${errText}`);
+  }
+
+  const data = (await res.json()) as { id: string; webViewLink?: string };
+  return {
+    id: data.id,
+    url: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view`,
+  };
+}
+
+export async function uploadBinaryFile(
+  accessToken: string,
+  {
+    name,
+    parentId,
+    mimeType,
+    buffer,
+  }: {
+    name: string;
+    parentId: string;
+    mimeType: string;
+    buffer: Uint8Array | Buffer;
+  }
+): Promise<{ id: string; url: string }> {
+  const boundary = `abc-supply-bin-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const metadata = JSON.stringify({
+    name,
+    parents: [parentId],
+    mimeType,
+  });
+
+  const prefix = Buffer.from(
+    `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${metadata}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: ${mimeType}\r\n\r\n`,
+    'utf8'
+  );
+  const fileBytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  const suffix = Buffer.from(`\r\n--${boundary}--`, 'utf8');
+  const body = Buffer.concat([prefix, fileBytes, suffix]);
+
+  const res = await fetch(`${DRIVE_UPLOAD_BASE}?uploadType=multipart&fields=id,webViewLink`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body,
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gagal mengunggah file biner "${name}" (${res.status}): ${errText}`);
   }
 
   const data = (await res.json()) as { id: string; webViewLink?: string };

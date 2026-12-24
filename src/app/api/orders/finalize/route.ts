@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  buildSizeBreakdown,
   buildWhatsAppUrl,
   calculateOrderPricing,
   formatIDR,
@@ -45,6 +46,14 @@ interface FinalizeOrderBody {
   vestFolderUrl?: string | null;
   lanyardFolderUrl?: string | null;
   driveUploaded?: boolean;
+  fileLinks?: {
+    mockupUrl?: string | null;
+    membersPdfUrl?: string | null;
+    frontDesignUrl?: string | null;
+    backDesignUrl?: string | null;
+    lanyardUrl?: string | null;
+    idCardUrls?: string[];
+  };
   fileSummary?: {
     mockup?: string;
     frontDesign?: string;
@@ -52,6 +61,21 @@ interface FinalizeOrderBody {
     lanyard?: string;
     idCards?: string[];
   };
+}
+
+function formatCompactJakartaTimestamp(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  return `${pick('day')}/${pick('month')}/${pick('year')} ${pick('hour')}:${pick('minute')}:${pick('second')}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -174,29 +198,48 @@ export async function POST(req: NextRequest) {
     const whatsappUrl = buildWhatsAppUrl(adminWa, waMessageLines.join('\n'));
     const normalizedWa = `+${normalizeIndoPhone(customerWaRaw)}`;
 
-    // 1. Append to Master Google Sheets (`Orders`)
+    // 1. Append 26-column production row to Master Google Sheets (`Orders`)
+    const sizeBreakdown = buildSizeBreakdown(members);
+    const idCardUrls = Array.isArray(body.fileLinks?.idCardUrls)
+      ? body.fileLinks.idCardUrls.filter((u): u is string => Boolean(u && u.trim()))
+      : [];
+    const idCardCell =
+      idCardUrls.length > 0 ? idCardUrls.join('\n') : body.lanyardFolderUrl || '-';
+    const paymentStatusDefault =
+      paymentScheme === 'dp50' ? 'BELUM BAYAR (DP)' : 'BELUM BAYAR (LUNAS)';
+    const timestampSheet = formatCompactJakartaTimestamp();
+
     let sheetsSaved = false;
     let sheetsWarning: string | undefined;
     if (isGoogleOAuthConfigured() && process.env.SPREADSHEET_ID?.trim()) {
       try {
         await appendOrderRowToSheets([
-          createdAtLabel,
-          invoiceNo,
-          customerName,
-          normalizedWa,
-          customerEmail,
-          groupName,
-          menuLabel,
-          colorDisplay,
-          pricing.totalPcs,
-          pricing.jumboSummaryText,
-          pricing.grandTotal,
-          schemeLabel,
-          pricing.payableWithUniqueCode,
-          pricing.remainingBalance,
-          'Menunggu Konfirmasi Admin',
-          body.vestFolderUrl || '-',
-          body.lanyardFolderUrl || '-',
+          timestampSheet,                                // A: Timestamp
+          invoiceNo,                                     // B: No. Invoice
+          customerEmail,                                 // C: Email Address
+          customerName,                                  // D: Nama Lengkap Pemesan
+          normalizedWa,                                  // E: Nomor WhatsApp
+          groupName,                                     // F: Nama Kelompok
+          menuLabel,                                     // G: Menu Vest
+          colorDisplay,                                  // H: Pilihan Warna Vest
+          pricing.totalPcs,                              // I: Total Pcs
+          sizeBreakdown.summaryText,                     // J: Rekap Ukuran
+          pricing.jumboSummaryText,                      // K: Rincian Jumbo
+          body.fileLinks?.mockupUrl || '-',              // L: Mockup Vest
+          body.fileLinks?.membersPdfUrl || '-',          // M: Nama, Jabatan, Ukuran (PDF)
+          body.fileLinks?.frontDesignUrl || '-',         // N: Design Depan
+          body.fileLinks?.backDesignUrl || '-',          // O: Design Belakang
+          body.fileLinks?.lanyardUrl || '-',             // P: Design Lanyard
+          idCardCell,                                    // Q: Design ID Card
+          body.vestFolderUrl || '-',                     // R: Folder Vest
+          body.lanyardFolderUrl || '-',                  // S: Folder Lanyard
+          pricing.grandTotal,                            // T: Total Harga
+          pricing.payableWithUniqueCode,                 // U: Nominal Bayar (+Kode Unik)
+          pricing.remainingBalance,                      // V: Sisa Tagihan
+          'WAITING',                                     // W: Status Vest
+          'WAITING',                                     // X: Status Lanyard
+          paymentStatusDefault,                          // Y: Keterangan Bayar
+          '',                                            // Z: Catatan Admin
         ]);
         sheetsSaved = true;
       } catch (err) {

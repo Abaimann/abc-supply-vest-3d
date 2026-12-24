@@ -12,14 +12,14 @@ import {
 } from '@/lib/pricing';
 import {
   buildLanyardSummaryText,
-  buildVestProductionCsv,
   createDriveFolder,
-  fetchPricingFromSheets,
   getGoogleAccessToken,
   initiateResumableUpload,
   isGoogleOAuthConfigured,
+  uploadBinaryFile,
   uploadSmallTextFile,
 } from '@/lib/google';
+import { buildVestMembersPdf } from '@/lib/vestPdf';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -101,7 +101,6 @@ export async function POST(req: NextRequest) {
       process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
       'http://localhost:3000';
 
-    const { config: pricingConfig } = await fetchPricingFromSheets();
     const accessToken = await getGoogleAccessToken();
 
     // Create isolated vendor subfolders in parallel
@@ -118,15 +117,19 @@ export async function POST(req: NextRequest) {
         ukuran: m.ukuran as VestSize,
       }));
 
-    // Write vendor-specific production summaries in parallel
-    const vestCsvContent = buildVestProductionCsv({
+    const menuId: VestMenuId = body.menuId === '2_warna' ? '2_warna' : '1_warna';
+    const colorDisplay =
+      menuId === '2_warna' && body.colorSecondary
+        ? `Utama: ${body.colorPrimary || '-'} | Kombinasi: ${body.colorSecondary}`
+        : body.colorPrimary || '-';
+
+    // Generate Maroon-header member list PDF with per-size recap & total count
+    const vestPdfBytes = await buildVestMembersPdf({
       invoiceNo,
-      groupName: body.groupName,
-      menuLabel: getMenuLabel(body.menuId === '2_warna' ? '2_warna' : '1_warna'),
-      colorPrimary: body.colorPrimary || '-',
-      colorSecondary: body.menuId === '2_warna' ? body.colorSecondary : undefined,
+      groupName: body.groupName || '-',
+      menuLabel: getMenuLabel(menuId),
+      colorDisplay,
       members: normalizedMembers,
-      jumboStepFee: pricingConfig.jumboStepFee,
     });
 
     const lanyardTxtContent = buildLanyardSummaryText({
@@ -138,12 +141,12 @@ export async function POST(req: NextRequest) {
       createdAtLabel,
     });
 
-    await Promise.all([
-      uploadSmallTextFile(accessToken, {
-        name: '04_Daftar_Anggota_Produksi.csv',
+    const [membersPdfFile] = await Promise.all([
+      uploadBinaryFile(accessToken, {
+        name: '04_Daftar_Anggota_Produksi.pdf',
         parentId: vestFolder.id,
-        mimeType: 'text/csv',
-        content: vestCsvContent,
+        mimeType: 'application/pdf',
+        buffer: vestPdfBytes,
       }),
       uploadSmallTextFile(accessToken, {
         name: '03_Ringkasan_Produksi_Lanyard.txt',
@@ -182,6 +185,7 @@ export async function POST(req: NextRequest) {
       driveConfigured: true,
       vestFolderUrl: vestFolder.url,
       lanyardFolderUrl: lanyardFolder.url,
+      membersPdfUrl: membersPdfFile.url,
       uploadSessions,
     });
   } catch (err) {

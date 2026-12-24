@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Hanken_Grotesk, League_Spartan, Michroma, Space_Grotesk, Syne } from 'next/font/google';
+import { Bricolage_Grotesque, Hanken_Grotesk, League_Spartan, Michroma, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 
 const hankenGrotesk = Hanken_Grotesk({
@@ -23,7 +23,7 @@ const michroma = Michroma({
   display: 'swap',
 });
 
-const syne = Syne({
+const bricolageGrotesque = Bricolage_Grotesque({
   subsets: ['latin'],
   weight: ['700', '800'],
   variable: '--font-next-rebel',
@@ -57,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${hankenGrotesk.variable} ${leagueSpartan.variable} ${michroma.variable} ${syne.variable} ${spaceGrotesk.variable}`}
+      className={`${hankenGrotesk.variable} ${leagueSpartan.variable} ${michroma.variable} ${bricolageGrotesque.variable} ${spaceGrotesk.variable}`}
     >
       <body>{children}</body>
     </html>

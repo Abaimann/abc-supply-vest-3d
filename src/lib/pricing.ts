@@ -224,6 +224,26 @@ export function calculateOrderPricing({
   };
 }
 
+export function buildSizeBreakdown(members: Array<{ ukuran: VestSize }>): {
+  items: Array<{ size: VestSize; count: number }>;
+  summaryText: string;
+} {
+  const counts = new Map<VestSize, number>();
+  for (const m of members) {
+    counts.set(m.ukuran, (counts.get(m.ukuran) ?? 0) + 1);
+  }
+  const items: Array<{ size: VestSize; count: number }> = [];
+  for (const size of VEST_SIZES) {
+    const count = counts.get(size) ?? 0;
+    if (count > 0) items.push({ size, count });
+  }
+  const summaryText =
+    items.length === 0
+      ? '-'
+      : items.map((item) => `${item.size}: ${item.count}`).join(', ');
+  return { items, summaryText };
+}
+
 export function normalizeIndoPhone(raw: string): string {
   const digits = String(raw || '').replace(/[^\d]/g, '');
   if (!digits) return '';
