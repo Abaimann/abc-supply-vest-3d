@@ -38,11 +38,17 @@ function drawSwatchDot(ctx, cx, cy, radius, hex) {
   ctx.restore();
 }
 
-export function buildMockupFilename({ mode = 'dual', transparent = false, colorName = 'vest' } = {}) {
+export function buildMockupFilename({
+  mode = 'dual',
+  transparent = false,
+  colorMode = '1_warna',
+  colorName = 'vest',
+} = {}) {
+  const prefix = colorMode === '2_warna' ? '2warna-' : '';
   const colorSlug = slugifyName(colorName);
   const modeSlug = mode === 'dual' ? 'depan-belakang' : 'tampilan-3d';
   const bgSlug = transparent ? '-transparan' : '';
-  return `abc-supply-vest-${colorSlug}-${modeSlug}${bgSlug}.png`;
+  return `abc-supply-vest-${prefix}${colorSlug}-${modeSlug}${bgSlug}.png`;
 }
 
 export function composeMockupCanvas({
@@ -51,10 +57,19 @@ export function composeMockupCanvas({
   transparent = false,
   meta = {},
 }) {
-  const colorName = meta.colorName || 'Merah Maroon';
-  const colorHex = meta.colorHex || '#68091A';
+  const colorMode = meta.colorMode === '2_warna' ? '2_warna' : '1_warna';
+  const upperColorName = meta.upperColorName || meta.colorName || 'Merah Maroon';
+  const upperColorHex = meta.upperColorHex || meta.colorHex || '#68091A';
+  const lowerColorName = meta.lowerColorName || upperColorName;
+  const lowerColorHex = meta.lowerColorHex || upperColorHex;
+  const pocketColorName = meta.pocketColorName || lowerColorName;
+  const pocketColorHex = meta.pocketColorHex || lowerColorHex;
+  const webbingColorName = meta.webbingColorName || upperColorName;
+  const hasCustomPocket = Boolean(meta.hasCustomPocket);
+  const colorName = meta.colorName || upperColorName;
   const name = meta.name || '[Nama]';
-  const role = meta.role || 'Anggota';
+  const role = typeof meta.role === 'string' ? meta.role.trim() : 'Anggota';
+  const nameplateStyle = meta.nameplateStyle === 'direct' ? 'direct' : 'patch';
   const artworkSummary = meta.artworkSummary || 'Depan & belakang bawaan';
   const ganciSummary = meta.ganciSummary || 'Tanpa ganci';
 
@@ -87,13 +102,20 @@ export function composeMockupCanvas({
     ctx.fillStyle = 'rgba(245, 243, 239, 0.78)';
     ctx.fillText('ABC SUPPLY', 64, 1388);
 
-    const captionRight = `${colorName} · ${name} (${role})`;
+    const captionRight = `${colorName} · ${name}${role ? ` (${role})` : ''}`;
     ctx.font = '500 19px "Hanken Grotesk", sans-serif';
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(195, 190, 184, 0.78)';
     const textW = ctx.measureText(captionRight).width;
     ctx.fillText(captionRight, 1856, 1388);
-    drawSwatchDot(ctx, 1856 - textW - 20, 1388, 7, colorHex);
+    const dotHexes = [upperColorHex];
+    if (colorMode === '2_warna') dotHexes.push(lowerColorHex);
+    if (hasCustomPocket) dotHexes.push(pocketColorHex);
+    let dotX = 1856 - textW - 20;
+    for (let i = dotHexes.length - 1; i >= 0; i -= 1) {
+      drawSwatchDot(ctx, dotX, 1388, 7, dotHexes[i]);
+      dotX -= 18;
+    }
 
     return out;
   }
@@ -174,22 +196,57 @@ export function composeMockupCanvas({
   const colMaxW = 520;
   ctx.textAlign = 'left';
 
-  // Col 1: Fabric color
+  // Col 1: Fabric color (supports 1-color, 2-color yoke split, and custom pocket color)
   ctx.font = '500 16px "Hanken Grotesk", sans-serif';
   ctx.fillStyle = '#8f8a84';
-  ctx.fillText('WARNA KAIN', colX[0], 1412);
-  drawSwatchDot(ctx, colX[0] + 10, 1450, 9, colorHex);
-  ctx.font = '600 21px "Hanken Grotesk", sans-serif';
-  ctx.fillStyle = '#f5f3ef';
-  ctx.fillText(truncateText(ctx, `${colorName} (Ripstop)`, colMaxW - 30), colX[0] + 30, 1450);
+  ctx.fillText('WARNA KAIN', colX[0], 1402);
+
+  if (colorMode === '2_warna') {
+    drawSwatchDot(ctx, colX[0] + 10, 1436, 9, upperColorHex);
+    drawSwatchDot(ctx, colX[0] + 32, 1436, 9, lowerColorHex);
+    ctx.font = '600 20px "Hanken Grotesk", sans-serif';
+    ctx.fillStyle = '#f5f3ef';
+    ctx.fillText(
+      truncateText(ctx, `${upperColorName} / ${lowerColorName}`, colMaxW - 56),
+      colX[0] + 52,
+      1436
+    );
+    drawSwatchDot(ctx, colX[0] + 10, 1468, 7, pocketColorHex);
+    ctx.font = '500 16px "Hanken Grotesk", sans-serif';
+    ctx.fillStyle = '#b4aea7';
+    const pocketNote = `Kantong: ${pocketColorName} · Tali ring: ${webbingColorName}`;
+    ctx.fillText(truncateText(ctx, pocketNote, colMaxW - 30), colX[0] + 28, 1468);
+  } else if (hasCustomPocket) {
+    drawSwatchDot(ctx, colX[0] + 10, 1436, 9, upperColorHex);
+    ctx.font = '600 20px "Hanken Grotesk", sans-serif';
+    ctx.fillStyle = '#f5f3ef';
+    ctx.fillText(truncateText(ctx, `Badan: ${upperColorName}`, colMaxW - 30), colX[0] + 30, 1436);
+    drawSwatchDot(ctx, colX[0] + 10, 1468, 7, pocketColorHex);
+    ctx.font = '500 16px "Hanken Grotesk", sans-serif';
+    ctx.fillStyle = '#b4aea7';
+    ctx.fillText(truncateText(ctx, `Kantong: ${pocketColorName}`, colMaxW - 30), colX[0] + 28, 1468);
+  } else {
+    drawSwatchDot(ctx, colX[0] + 10, 1444, 9, upperColorHex);
+    ctx.font = '600 21px "Hanken Grotesk", sans-serif';
+    ctx.fillStyle = '#f5f3ef';
+    ctx.fillText(truncateText(ctx, `${upperColorName} (Ripstop)`, colMaxW - 30), colX[0] + 30, 1444);
+  }
 
   // Col 2: Nameplate embroidery
   ctx.font = '500 16px "Hanken Grotesk", sans-serif';
   ctx.fillStyle = '#8f8a84';
-  ctx.fillText('BORDIR NAMA & JABATAN', colX[1], 1412);
-  ctx.font = '600 21px "Hanken Grotesk", sans-serif';
+  ctx.fillText('BORDIR NAMA & JABATAN', colX[1], 1402);
+  ctx.font = '600 20px "Hanken Grotesk", sans-serif';
   ctx.fillStyle = '#f5f3ef';
-  ctx.fillText(truncateText(ctx, `${name} · ${role}`, colMaxW), colX[1], 1450);
+  const nameLine = `${name}${role ? ` · ${role}` : ''}`;
+  ctx.fillText(truncateText(ctx, nameLine, colMaxW), colX[1], 1436);
+  ctx.font = '500 16px "Hanken Grotesk", sans-serif';
+  ctx.fillStyle = '#b4aea7';
+  const styleNote =
+    nameplateStyle === 'direct'
+      ? 'Bordir langsung (tanpa latar)'
+      : 'Patch latar hitam';
+  ctx.fillText(truncateText(ctx, styleNote, colMaxW), colX[1], 1468);
 
   // Col 3: Artwork summary
   ctx.font = '500 16px "Hanken Grotesk", sans-serif';

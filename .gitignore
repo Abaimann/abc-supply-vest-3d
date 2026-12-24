@@ -1,8 +1,22 @@
+# Dependencies
 node_modules/
+
+# Next.js build outputs
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Legacy build outputs
 dist/
 dist.zip
+
+# Environment secrets (keep .env.example tracked)
 .env
 .env.*
+!.env.example
+
+# Misc / OS / Editor
 *.local
 *.log
 .DS_Store

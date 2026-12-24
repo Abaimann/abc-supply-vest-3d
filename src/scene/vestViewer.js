@@ -134,15 +134,48 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   scene.add(hemiLight);
 
   const materials = {};
-  const targetColors = {
-    outer: new THREE.Color('#68091A'),
-    trim: new THREE.Color('#68091A').multiplyScalar(0.93),
-    webbing: new THREE.Color('#68091A').multiplyScalar(0.90),
-    lining: new THREE.Color('#68091A').multiplyScalar(0.42),
-    stitch: new THREE.Color('#68091A').multiplyScalar(0.38),
+  const clonedMaterials = [];
+  let colorConfig = {
+    mode: '1_warna',
+    upperHex: '#68091A',
+    lowerHex: '#68091A',
+    pocketHex: '#68091A',
+    webbingHex: '#68091A',
   };
-  let currentBaseHex = '#68091A';
+  let targetTwoTone = 0.0;
+  const targetColors = {
+    upperOuter: new THREE.Color('#68091A'),
+    lowerOuter: new THREE.Color('#68091A'),
+    pocketOuter: new THREE.Color('#68091A'),
+    upperTrim: new THREE.Color('#68091A').multiplyScalar(0.93),
+    lowerTrim: new THREE.Color('#68091A').multiplyScalar(0.93),
+    webbing: new THREE.Color('#68091A').multiplyScalar(0.90),
+    webbingStitch: new THREE.Color('#68091A').multiplyScalar(0.38),
+    lining: new THREE.Color('#68091A').multiplyScalar(0.42),
+    upperStitch: new THREE.Color('#68091A').multiplyScalar(0.38),
+    lowerStitch: new THREE.Color('#68091A').multiplyScalar(0.38),
+    pocketStitch: new THREE.Color('#68091A').multiplyScalar(0.38),
+  };
+  const bodySplitUniforms = {
+    uTwoTone: { value: 0.0 },
+    uUpperColor: { value: new THREE.Color('#68091A') },
+    uSplitYFront: { value: 0.093 },
+    uSplitYBack: { value: 0.072 },
+    uSeamStrength: { value: 0.20 },
+  };
+  const stitchSplitUniforms = {
+    uTwoTone: { value: 0.0 },
+    uUpperColor: { value: new THREE.Color('#68091A').multiplyScalar(0.38) },
+    uSplitYFront: { value: 0.093 },
+    uSplitYBack: { value: 0.072 },
+    uSeamStrength: { value: 0.0 },
+  };
   let initialNameplateMap = null;
+  let initialNameplateNormalMap = null;
+  let initialNameplateRoughnessMap = null;
+  let nameplateFaceMesh = null;
+  let nameplateBorderMesh = null;
+  let nameplateState = { name: '[Nama]', role: 'Anggota', style: 'patch' };
   let customNameplateTex = null;
 
   const slots = {
@@ -211,21 +244,93 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   if (canvas.parentElement) ro.observe(canvas.parentElement);
   updateSize();
 
+  function attachYokeSplitShader(material, uniforms, cacheKey) {
+    material.customProgramCacheKey = () => cacheKey;
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vYokeWorldPos;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvYokeWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uTwoTone;
+uniform vec3 uUpperColor;
+uniform float uSplitYFront;
+uniform float uSplitYBack;
+uniform float uSeamStrength;
+varying vec3 vYokeWorldPos;`
+        )
+        .replace(
+          'vec4 diffuseColor = vec4( diffuse, opacity );',
+          `vec4 diffuseColor = vec4( diffuse, opacity );
+if ( uTwoTone > 0.001 ) {
+  float yokeSplitY = mix( uSplitYBack, uSplitYFront, smoothstep( -0.015, 0.015, vYokeWorldPos.z ) );
+  float yokeMask = smoothstep( yokeSplitY - 0.0012, yokeSplitY + 0.0012, vYokeWorldPos.y );
+  vec3 yokePanelColor = mix( diffuse, uUpperColor, yokeMask );
+  float yokeSeamDist = abs( vYokeWorldPos.y - yokeSplitY );
+  float yokeSeamShade = 1.0 - uSeamStrength * exp( -( yokeSeamDist * yokeSeamDist ) / ( 0.0015 * 0.0015 ) );
+  diffuseColor.rgb = mix( diffuse, yokePanelColor * yokeSeamShade, uTwoTone );
+}`
+        );
+    };
+    material.needsUpdate = true;
+  }
+
   function applyTargetColorsImmediate() {
-    if (materials.Mat_Vest_Maroon_Twill) materials.Mat_Vest_Maroon_Twill.color.copy(targetColors.outer);
-    if (materials.Mat_Vest_Bias_Trim) materials.Mat_Vest_Bias_Trim.color.copy(targetColors.trim);
+    if (materials.Mat_Vest_Maroon_Twill) materials.Mat_Vest_Maroon_Twill.color.copy(targetColors.lowerOuter);
+    if (materials.Pocket_Twill) materials.Pocket_Twill.color.copy(targetColors.pocketOuter);
+    if (materials.Mat_Vest_Bias_Trim) materials.Mat_Vest_Bias_Trim.color.copy(targetColors.upperTrim);
+    if (materials.Bottom_Hem_Trim) materials.Bottom_Hem_Trim.color.copy(targetColors.lowerTrim);
     if (materials.Mat_Vest_Webbing_Strap) materials.Mat_Vest_Webbing_Strap.color.copy(targetColors.webbing);
     if (materials.Mat_Vest_Maroon_Lining) materials.Mat_Vest_Maroon_Lining.color.copy(targetColors.lining);
-    if (materials.Mat_Maroon_Topstitch) materials.Mat_Maroon_Topstitch.color.copy(targetColors.stitch);
+    if (materials.Mat_Maroon_Topstitch) materials.Mat_Maroon_Topstitch.color.copy(targetColors.lowerStitch);
+    if (materials.Webbing_Stitch) materials.Webbing_Stitch.color.copy(targetColors.webbingStitch);
+    if (materials.Pocket_Stitch) materials.Pocket_Stitch.color.copy(targetColors.pocketStitch);
+
+    bodySplitUniforms.uUpperColor.value.copy(targetColors.upperOuter);
+    bodySplitUniforms.uTwoTone.value = targetTwoTone;
+    stitchSplitUniforms.uUpperColor.value.copy(targetColors.upperStitch);
+    stitchSplitUniforms.uTwoTone.value = targetTwoTone;
+  }
+
+  function setColorConfig({ mode = '1_warna', upperHex, lowerHex, pocketHex, webbingHex } = {}) {
+    const isTwoTone = mode === '2_warna';
+    const effUpper = isTwoTone
+      ? (upperHex || '#68091A')
+      : (upperHex || lowerHex || '#68091A');
+    const effLower = isTwoTone ? (lowerHex || '#A69374') : effUpper;
+    const effPocket = pocketHex || effLower;
+    const effWebbing = isTwoTone ? (webbingHex || effUpper) : effUpper;
+
+    colorConfig = {
+      mode: isTwoTone ? '2_warna' : '1_warna',
+      upperHex: effUpper,
+      lowerHex: effLower,
+      pocketHex: effPocket,
+      webbingHex: effWebbing,
+    };
+    targetTwoTone = isTwoTone ? 1.0 : 0.0;
+
+    targetColors.upperOuter.set(effUpper);
+    targetColors.lowerOuter.set(effLower);
+    targetColors.pocketOuter.set(effPocket);
+    targetColors.upperTrim.set(effUpper).multiplyScalar(0.93);
+    targetColors.lowerTrim.set(effLower).multiplyScalar(0.93);
+    targetColors.webbing.set(effWebbing).multiplyScalar(0.90);
+    targetColors.webbingStitch.set(effWebbing).multiplyScalar(0.38);
+    targetColors.lining.set(effUpper).multiplyScalar(0.42);
+    targetColors.upperStitch.set(effUpper).multiplyScalar(0.38);
+    targetColors.lowerStitch.set(effLower).multiplyScalar(0.38);
+    targetColors.pocketStitch.set(effPocket).multiplyScalar(0.38);
   }
 
   function setFabricColor(hex) {
-    currentBaseHex = hex;
-    targetColors.outer.set(hex);
-    targetColors.trim.set(hex).multiplyScalar(0.93);
-    targetColors.webbing.set(hex).multiplyScalar(0.90);
-    targetColors.lining.set(hex).multiplyScalar(0.42);
-    targetColors.stitch.set(hex).multiplyScalar(0.38);
+    setColorConfig({ mode: '1_warna', upperHex: hex, lowerHex: hex, pocketHex: hex, webbingHex: hex });
   }
 
   function applyDefaultSilverHardware() {
@@ -372,22 +477,65 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   canvas.addEventListener('pointerup', handlePointerUp);
   canvas.addEventListener('pointercancel', handlePointerUp);
 
-  function setNameplate(nameText, roleText) {
-    const mat = materials.Mat_Nameplate_Embroidered;
-    if (!mat) return;
+  function setNameplate(nameText, roleText, style = 'patch') {
+    const cleanStyle = style === 'direct' ? 'direct' : 'patch';
     const cleanName = (nameText || '').trim();
     const cleanRole = (roleText || '').trim();
-    if ((!cleanName || cleanName === '[Nama]') && (!cleanRole || cleanRole === 'Anggota') && initialNameplateMap) {
-      mat.map = initialNameplateMap;
+    nameplateState = { name: cleanName || '[Nama]', role: cleanRole, style: cleanStyle };
+
+    const mat = materials.Mat_Nameplate_Embroidered;
+    if (!mat) return;
+
+    const prev = customNameplateTex;
+
+    if (cleanStyle === 'direct') {
+      if (nameplateBorderMesh) nameplateBorderMesh.visible = false;
+      if (nameplateFaceMesh) nameplateFaceMesh.castShadow = false;
+
+      customNameplateTex = createNameplateTexture(cleanName || '[Nama]', cleanRole, {
+        style: 'direct',
+      });
+      mat.map = customNameplateTex;
+      mat.normalMap = null;
+      mat.roughnessMap = null;
+      mat.roughness = 0.68;
+      mat.metalness = 0.0;
+      mat.transparent = true;
+      mat.alphaTest = 0.14;
+      mat.depthWrite = true;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -1;
+      mat.polygonOffsetUnits = -1;
       mat.needsUpdate = true;
-      if (customNameplateTex) {
-        customNameplateTex.dispose();
-        customNameplateTex = null;
-      }
+      if (prev) prev.dispose();
       return;
     }
-    const prev = customNameplateTex;
-    customNameplateTex = createNameplateTexture(cleanName || '[Nama]', cleanRole || 'Anggota');
+
+    if (nameplateBorderMesh) nameplateBorderMesh.visible = true;
+    if (nameplateFaceMesh) nameplateFaceMesh.castShadow = true;
+
+    mat.normalMap = initialNameplateNormalMap;
+    mat.roughnessMap = initialNameplateRoughnessMap;
+    mat.transparent = false;
+    mat.alphaTest = 0;
+    mat.depthWrite = true;
+    mat.polygonOffset = false;
+
+    if (
+      (!cleanName || cleanName === '[Nama]') &&
+      cleanRole === 'Anggota' &&
+      initialNameplateMap
+    ) {
+      mat.map = initialNameplateMap;
+      mat.needsUpdate = true;
+      customNameplateTex = null;
+      if (prev) prev.dispose();
+      return;
+    }
+
+    customNameplateTex = createNameplateTexture(cleanName || '[Nama]', cleanRole, {
+      style: 'patch',
+    });
     mat.map = customNameplateTex;
     mat.needsUpdate = true;
     if (prev) prev.dispose();
@@ -666,33 +814,92 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
 
   // Load Draco-compressed vest GLB
   const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
+  dracoLoader.setDecoderPath('/draco/');
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  let disposed = false;
 
   gltfLoader.load(
-    './models/vest_kkn_web.glb',
+    '/models/vest_kkn_web.glb',
     (gltf) => {
+      if (disposed) return;
       const root = gltf.scene;
       const dringMeshes = {};
       const colliderMeshes = [];
+
+      const registerMaterial = (m) => {
+        if (!m || !m.name) return;
+        materials[m.name] = m;
+        for (const slot of ['map', 'normalMap', 'roughnessMap']) {
+          if (m[slot]) {
+            m[slot].anisotropy = maxAniso;
+            m[slot].needsUpdate = true;
+          }
+        }
+        if (m.name === 'Mat_Nameplate_Embroidered' && !initialNameplateMap) {
+          initialNameplateMap = m.map || null;
+          initialNameplateNormalMap = m.normalMap || null;
+          initialNameplateRoughnessMap = m.roughnessMap || null;
+        }
+        if (m.name === 'Mat_KKN_Embroidery') {
+          m.alphaTest = 0.25;
+          m.transparent = false;
+          m.depthWrite = true;
+          m.depthTest = true;
+          m.side = THREE.DoubleSide;
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = -1;
+          m.polygonOffsetUnits = -1;
+          m.needsUpdate = true;
+        }
+        if (m.name === 'Mat_Custom_Front_Logo' || m.name === 'Mat_Custom_Back_Design') {
+          m.transparent = true;
+          m.alphaTest = 0.04;
+          m.depthWrite = true;
+          m.depthTest = true;
+          m.roughness = 0.72;
+          m.metalness = 0.0;
+          m.side = THREE.FrontSide;
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = -1;
+          m.polygonOffsetUnits = -1;
+          m.needsUpdate = true;
+        }
+      };
+
+      const getOrCloneMaterial = (baseMat, key, cloneName) => {
+        if (!materials[key]) {
+          const cloned = baseMat.clone();
+          cloned.name = cloneName;
+          clonedMaterials.push(cloned);
+          materials[key] = cloned;
+        }
+        return materials[key];
+      };
 
       root.traverse((obj) => {
         if (!obj.isMesh) return;
         obj.castShadow = true;
         obj.receiveShadow = true;
 
-        if (obj.name.includes('Embroidery_Front_KKN')) {
+        const meshId = `${obj.name || ''} ${obj.parent?.name || ''}`;
+        const isPocket = obj.name.startsWith('Pocket_') || Boolean(obj.parent?.name?.startsWith('Pocket_'));
+        const isWebbing = obj.name.startsWith('Webbing_') || Boolean(obj.parent?.name?.startsWith('Webbing_'));
+        const isBottomHem =
+          obj.name.startsWith('Trim_Bottom_Hem') ||
+          Boolean(obj.parent?.name?.startsWith('Trim_Bottom_Hem'));
+
+        if (meshId.includes('Embroidery_Front_KKN')) {
           slots.front.defaultMesh = obj;
-        } else if (obj.name.includes('Embroidery_Back_KKN')) {
+        } else if (meshId.includes('Embroidery_Back_KKN')) {
           slots.back.defaultMesh = obj;
-        } else if (obj.name.includes('Custom_Front_Logo_Slot')) {
+        } else if (meshId.includes('Custom_Front_Logo_Slot')) {
           slots.front.customMesh = obj;
           obj.visible = false;
           obj.castShadow = false;
-        } else if (obj.name.includes('Custom_Back_Design_Slot')) {
+        } else if (meshId.includes('Custom_Back_Design_Slot')) {
           slots.back.customMesh = obj;
           obj.visible = false;
           obj.castShadow = false;
@@ -707,56 +914,60 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
           colliderMeshes.push(obj);
         }
 
-        const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of matList) {
-          if (!m || !m.name) continue;
-          materials[m.name] = m;
-          for (const slot of ['map', 'normalMap', 'roughnessMap']) {
-            if (m[slot]) {
-              m[slot].anisotropy = maxAniso;
-              m[slot].needsUpdate = true;
-            }
+        const remapMaterial = (m) => {
+          if (!m || !m.name) return m;
+          registerMaterial(m);
+          if (m.name === 'Mat_Nameplate_Embroidered') nameplateFaceMesh = obj;
+          if (m.name === 'Mat_Nameplate_Border') nameplateBorderMesh = obj;
+          if (isPocket && m.name === 'Mat_Vest_Maroon_Twill') {
+            return getOrCloneMaterial(m, 'Pocket_Twill', 'Mat_Pocket_Twill');
           }
-          if (m.name === 'Mat_Nameplate_Embroidered' && m.map && !initialNameplateMap) {
-            initialNameplateMap = m.map;
+          if (isPocket && m.name === 'Mat_Maroon_Topstitch') {
+            return getOrCloneMaterial(m, 'Pocket_Stitch', 'Mat_Pocket_Stitch');
           }
-          if (m.name === 'Mat_KKN_Embroidery') {
-            m.alphaTest = 0.25;
-            m.transparent = false;
-            m.depthWrite = true;
-            m.depthTest = true;
-            m.side = THREE.DoubleSide;
-            m.polygonOffset = true;
-            m.polygonOffsetFactor = -1;
-            m.polygonOffsetUnits = -1;
-            m.needsUpdate = true;
+          if (isWebbing && m.name === 'Mat_Maroon_Topstitch') {
+            return getOrCloneMaterial(m, 'Webbing_Stitch', 'Mat_Webbing_Stitch');
           }
-          if (m.name === 'Mat_Custom_Front_Logo' || m.name === 'Mat_Custom_Back_Design') {
-            m.transparent = true;
-            m.alphaTest = 0.04;
-            m.depthWrite = true;
-            m.depthTest = true;
-            m.roughness = 0.72;
-            m.metalness = 0.0;
-            m.side = THREE.FrontSide;
-            m.polygonOffset = true;
-            m.polygonOffsetFactor = -1;
-            m.polygonOffsetUnits = -1;
-            m.needsUpdate = true;
+          if (isBottomHem && m.name === 'Mat_Vest_Bias_Trim') {
+            return getOrCloneMaterial(m, 'Bottom_Hem_Trim', 'Mat_Bottom_Hem_Trim');
           }
+          return m;
+        };
+
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map(remapMaterial);
+        } else if (obj.material) {
+          obj.material = remapMaterial(obj.material);
         }
       });
+
+      // Attach horizontal yoke-split shader ONLY after cloning independent pocket/webbing/hem materials
+      if (materials.Mat_Vest_Maroon_Twill) {
+        attachYokeSplitShader(
+          materials.Mat_Vest_Maroon_Twill,
+          bodySplitUniforms,
+          'vest-body-yoke-split-v1'
+        );
+      }
+      if (materials.Mat_Maroon_Topstitch) {
+        attachYokeSplitShader(
+          materials.Mat_Maroon_Topstitch,
+          stitchSplitUniforms,
+          'vest-stitch-yoke-split-v1'
+        );
+      }
 
       scene.add(root);
       root.updateMatrixWorld(true);
       initRingAnchors(dringMeshes, colliderMeshes);
-      setFabricColor(currentBaseHex);
+      setColorConfig(colorConfig);
       applyTargetColorsImmediate();
       applyDefaultSilverHardware();
-      if (onReady) onReady();
+      setNameplate(nameplateState.name, nameplateState.role, nameplateState.style);
+      if (onReady && !disposed) onReady();
     },
     (xhr) => {
-      if (!onProgress) return;
+      if (!onProgress || disposed) return;
       if (xhr.total > 0) {
         onProgress(Math.min(100, Math.round((xhr.loaded / xhr.total) * 100)));
       } else {
@@ -764,6 +975,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
       }
     },
     (err) => {
+      if (disposed) return;
       console.error('Failed to load 3D vest model:', err);
       if (onError) onError(err);
     }
@@ -778,13 +990,30 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    // Smooth cloth color transition
+    // Smooth cloth color & two-tone split transition
     const colorLerp = prefersReducedMotion.matches ? 1 : Math.min(1, dt * 10);
-    if (materials.Mat_Vest_Maroon_Twill) materials.Mat_Vest_Maroon_Twill.color.lerp(targetColors.outer, colorLerp);
-    if (materials.Mat_Vest_Bias_Trim) materials.Mat_Vest_Bias_Trim.color.lerp(targetColors.trim, colorLerp);
+    if (materials.Mat_Vest_Maroon_Twill) materials.Mat_Vest_Maroon_Twill.color.lerp(targetColors.lowerOuter, colorLerp);
+    if (materials.Pocket_Twill) materials.Pocket_Twill.color.lerp(targetColors.pocketOuter, colorLerp);
+    if (materials.Mat_Vest_Bias_Trim) materials.Mat_Vest_Bias_Trim.color.lerp(targetColors.upperTrim, colorLerp);
+    if (materials.Bottom_Hem_Trim) materials.Bottom_Hem_Trim.color.lerp(targetColors.lowerTrim, colorLerp);
     if (materials.Mat_Vest_Webbing_Strap) materials.Mat_Vest_Webbing_Strap.color.lerp(targetColors.webbing, colorLerp);
     if (materials.Mat_Vest_Maroon_Lining) materials.Mat_Vest_Maroon_Lining.color.lerp(targetColors.lining, colorLerp);
-    if (materials.Mat_Maroon_Topstitch) materials.Mat_Maroon_Topstitch.color.lerp(targetColors.stitch, colorLerp);
+    if (materials.Mat_Maroon_Topstitch) materials.Mat_Maroon_Topstitch.color.lerp(targetColors.lowerStitch, colorLerp);
+    if (materials.Webbing_Stitch) materials.Webbing_Stitch.color.lerp(targetColors.webbingStitch, colorLerp);
+    if (materials.Pocket_Stitch) materials.Pocket_Stitch.color.lerp(targetColors.pocketStitch, colorLerp);
+
+    bodySplitUniforms.uUpperColor.value.lerp(targetColors.upperOuter, colorLerp);
+    bodySplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
+      bodySplitUniforms.uTwoTone.value,
+      targetTwoTone,
+      colorLerp
+    );
+    stitchSplitUniforms.uUpperColor.value.lerp(targetColors.upperStitch, colorLerp);
+    stitchSplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
+      stitchSplitUniforms.uTwoTone.value,
+      targetTwoTone,
+      colorLerp
+    );
 
     // Smooth camera preset glide along spherical orbit arc with C2 quintic easing
     if (camAnim) {
@@ -844,6 +1073,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   rafId = requestAnimationFrame(animate);
 
   return {
+    setColorConfig,
     setFabricColor,
     setNameplate,
     setSlotArtwork,
@@ -857,6 +1087,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     captureViewCanvas,
     setAutoRotate,
     dispose() {
+      disposed = true;
       cancelAnimationFrame(rafId);
       canvas.removeEventListener('pointerdown', handlePointerDown, { capture: true });
       canvas.removeEventListener('pointermove', handlePointerMove);
@@ -866,6 +1097,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
       controls.dispose();
       dracoLoader.dispose();
       clearAllKeychains();
+      for (const m of clonedMaterials) m.dispose();
       if (customNameplateTex) customNameplateTex.dispose();
       if (slots.front.texture) slots.front.texture.dispose();
       if (slots.back.texture) slots.back.texture.dispose();
