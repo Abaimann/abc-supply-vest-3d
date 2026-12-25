@@ -578,6 +578,237 @@ export async function appendOrderRowToSheets(rowValues: Array<string | number>):
   }
 }
 
+export interface OrderInvoiceRecord {
+  rowNumber: number;
+  timestamp: string;
+  invoiceNo: string;
+  customerEmail: string;
+  customerName: string;
+  customerWa: string;
+  groupName: string;
+  menuLabel: string;
+  colorDisplay: string;
+  totalPcs: number;
+  sizeSummary: string;
+  jumboSummary: string;
+  grandTotal: number;
+  payableWithUniqueCode: number;
+  remainingBalance: number;
+  paymentStatus: string;
+}
+
+function parseSheetNumber(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw);
+  const cleaned = String(raw ?? '').replace(/[^\d-]/g, '').trim();
+  if (!cleaned) return 0;
+  const parsed = Number.parseInt(cleaned, 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatSheetTimestamp(raw: unknown): string {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 30000 && raw < 100000) {
+    // Google Sheets serial dates represent spreadsheet-local time relative to 1899-12-30
+    const d = new Date(Math.round((raw - 25569) * 86400 * 1000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  }
+  return String(raw ?? '').trim();
+}
+
+export async function fetchOrdersFromSheets(): Promise<OrderInvoiceRecord[]> {
+  const accessToken = await getGoogleAccessToken();
+  await ensureMasterSheets(accessToken);
+  const spreadsheetId = process.env.SPREADSHEET_ID?.trim();
+  if (!spreadsheetId) throw new Error('SPREADSHEET_ID belum diatur.');
+
+  const res = await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A2:Z1000`)}?valueRenderOption=UNFORMATTED_VALUE`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gagal membaca daftar pesanan dari Google Sheets (${res.status}): ${errText}`);
+  }
+
+  const data = (await res.json()) as { values?: Array<Array<string | number>> };
+  const rows = data.values ?? [];
+
+  const records: OrderInvoiceRecord[] = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!row || row.length === 0) continue;
+    const timestamp = formatSheetTimestamp(row[0]);
+    const invoiceNo = String(row[1] ?? '').trim();
+    if (!timestamp && !invoiceNo) continue;
+
+    const isV2 = String(row[2] ?? '').includes('@');
+    if (isV2) {
+      records.push({
+        rowNumber: i + 2,
+        timestamp,
+        invoiceNo,
+        customerEmail: String(row[2] ?? '').trim(),
+        customerName: String(row[3] ?? '').trim(),
+        customerWa: String(row[4] ?? '').trim(),
+        groupName: String(row[5] ?? '').trim(),
+        menuLabel: String(row[6] ?? '').trim(),
+        colorDisplay: String(row[7] ?? '').trim(),
+        totalPcs: parseSheetNumber(row[8]),
+        sizeSummary: String(row[9] ?? '').trim(),
+        jumboSummary: String(row[10] ?? '').trim(),
+        grandTotal: parseSheetNumber(row[19]),
+        payableWithUniqueCode: parseSheetNumber(row[20]),
+        remainingBalance: parseSheetNumber(row[21]),
+        paymentStatus: String(row[24] ?? '').trim(),
+      });
+    } else {
+      // Legacy 17-column schema fallback (keeps initial test row readable)
+      records.push({
+        rowNumber: i + 2,
+        timestamp,
+        invoiceNo,
+        customerName: String(row[2] ?? '').trim(),
+        customerWa: String(row[3] ?? '').trim(),
+        customerEmail: String(row[4] ?? '').trim(),
+        groupName: String(row[5] ?? '').trim(),
+        menuLabel: String(row[6] ?? '').trim(),
+        colorDisplay: String(row[7] ?? '').trim(),
+        totalPcs: parseSheetNumber(row[8]),
+        sizeSummary: '-',
+        jumboSummary: String(row[9] ?? '').trim(),
+        grandTotal: parseSheetNumber(row[10]),
+        payableWithUniqueCode: parseSheetNumber(row[12]),
+        remainingBalance: parseSheetNumber(row[13]),
+        paymentStatus: String(row[11] ?? '').trim(),
+      });
+    }
+  }
+
+  return records.reverse();
+}
+
+export async function deleteOrderRowFromSheets({
+  rowNumber,
+  invoiceNo,
+}: {
+  rowNumber: number;
+  invoiceNo?: string;
+}): Promise<{ deletedRowNumber: number; invoiceNo: string }> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris pesanan tidak valid.');
+  }
+
+  const accessToken = await getGoogleAccessToken();
+  const spreadsheetId = process.env.SPREADSHEET_ID?.trim();
+  if (!spreadsheetId) throw new Error('SPREADSHEET_ID belum diatur.');
+
+  await ensureMasterSheets(accessToken);
+
+  const [metaRes, idsRes] = await Promise.all([
+    fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets(properties(sheetId,title))`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    ),
+    fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A2:B1000`)}?valueRenderOption=UNFORMATTED_VALUE`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    ),
+  ]);
+
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Gagal membaca metadata Google Sheets (${metaRes.status}): ${errText}`);
+  }
+  if (!idsRes.ok) {
+    const errText = await idsRes.text();
+    throw new Error(`Gagal membaca daftar pesanan Google Sheets (${idsRes.status}): ${errText}`);
+  }
+
+  const meta = (await metaRes.json()) as {
+    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
+  };
+  const ordersSheetId = meta.sheets?.find(
+    (s) => s.properties?.title === ORDERS_TAB_NAME
+  )?.properties?.sheetId;
+  if (typeof ordersSheetId !== 'number') {
+    throw new Error(`Tab "${ORDERS_TAB_NAME}" tidak ditemukan di Google Sheets.`);
+  }
+
+  const idsData = (await idsRes.json()) as { values?: Array<Array<string | number>> };
+  const rows = idsData.values ?? [];
+  const cleanInvoice = String(invoiceNo ?? '').trim();
+
+  let targetRowNumber = -1;
+  let matchedInvoiceNo = '';
+
+  const hintedIdx = rowNumber - 2;
+  if (hintedIdx >= 0 && hintedIdx < rows.length && rows[hintedIdx]) {
+    const hintedInv = String(rows[hintedIdx][1] ?? '').trim();
+    if (!cleanInvoice || hintedInv === cleanInvoice) {
+      targetRowNumber = rowNumber;
+      matchedInvoiceNo = hintedInv;
+    }
+  }
+
+  if (targetRowNumber === -1 && cleanInvoice) {
+    for (let i = 0; i < rows.length; i += 1) {
+      const rowInv = String(rows[i]?.[1] ?? '').trim();
+      if (rowInv === cleanInvoice) {
+        targetRowNumber = i + 2;
+        matchedInvoiceNo = rowInv;
+        break;
+      }
+    }
+  }
+
+  if (targetRowNumber < 2) {
+    throw new Error('ORDER_NOT_FOUND: Pesanan tidak ditemukan atau sudah dihapus.');
+  }
+
+  const delRes = await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        requests: [
+          {
+            deleteDimension: {
+              range: {
+                sheetId: ordersSheetId,
+                dimension: 'ROWS',
+                startIndex: targetRowNumber - 1,
+                endIndex: targetRowNumber,
+              },
+            },
+          },
+        ],
+      }),
+      cache: 'no-store',
+    }
+  );
+
+  if (!delRes.ok) {
+    const errText = await delRes.text();
+    throw new Error(`Gagal menghapus baris pesanan dari Google Sheets (${delRes.status}): ${errText}`);
+  }
+
+  return { deletedRowNumber: targetRowNumber, invoiceNo: matchedInvoiceNo };
+}
+
 export async function createDriveFolder(
   accessToken: string,
   name: string,
