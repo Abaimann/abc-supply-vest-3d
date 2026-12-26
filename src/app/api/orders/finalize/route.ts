@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  buildSizeBreakdown,
   buildWhatsAppUrl,
   calculateOrderPricing,
   formatIDR,
@@ -25,6 +24,7 @@ import {
   appendOrderRowToSheets,
   fetchPricingFromSheets,
   isGoogleOAuthConfigured,
+  toSheetHyperlink,
 } from '@/lib/google';
 import { isEmailConfigured, sendOrderInvoiceEmail } from '@/lib/email';
 
@@ -199,12 +199,18 @@ export async function POST(req: NextRequest) {
     const normalizedWa = `+${normalizeIndoPhone(customerWaRaw)}`;
 
     // 1. Append 26-column production row to Master Google Sheets (`Orders`)
-    const sizeBreakdown = buildSizeBreakdown(members);
     const idCardUrls = Array.isArray(body.fileLinks?.idCardUrls)
       ? body.fileLinks.idCardUrls.filter((u): u is string => Boolean(u && u.trim()))
       : [];
     const idCardCell =
-      idCardUrls.length > 0 ? idCardUrls.join('\n') : body.lanyardFolderUrl || '-';
+      idCardUrls.length === 1
+        ? toSheetHyperlink(idCardUrls[0], 'Design ID Card')
+        : idCardUrls.length > 1
+          ? toSheetHyperlink(
+              body.lanyardFolderUrl || idCardUrls[0],
+              `ID Card (${idCardUrls.length} file)`
+            )
+          : toSheetHyperlink(body.lanyardFolderUrl, 'Folder Lanyard');
     const paymentStatusDefault =
       paymentScheme === 'dp50' ? 'BELUM BAYAR (DP)' : 'BELUM BAYAR (LUNAS)';
     const timestampSheet = formatCompactJakartaTimestamp();
@@ -214,32 +220,31 @@ export async function POST(req: NextRequest) {
     if (isGoogleOAuthConfigured() && process.env.SPREADSHEET_ID?.trim()) {
       try {
         await appendOrderRowToSheets([
-          timestampSheet,                                // A: Timestamp
-          invoiceNo,                                     // B: No. Invoice
-          customerEmail,                                 // C: Email Address
-          customerName,                                  // D: Nama Lengkap Pemesan
-          normalizedWa,                                  // E: Nomor WhatsApp
-          groupName,                                     // F: Nama Kelompok
-          menuLabel,                                     // G: Menu Vest
-          colorDisplay,                                  // H: Pilihan Warna Vest
-          pricing.totalPcs,                              // I: Total Pcs
-          sizeBreakdown.summaryText,                     // J: Rekap Ukuran
-          pricing.jumboSummaryText,                      // K: Rincian Jumbo
-          body.fileLinks?.mockupUrl || '-',              // L: Mockup Vest
-          body.fileLinks?.membersPdfUrl || '-',          // M: Nama, Jabatan, Ukuran (PDF)
-          body.fileLinks?.frontDesignUrl || '-',         // N: Design Depan
-          body.fileLinks?.backDesignUrl || '-',          // O: Design Belakang
-          body.fileLinks?.lanyardUrl || '-',             // P: Design Lanyard
-          idCardCell,                                    // Q: Design ID Card
-          body.vestFolderUrl || '-',                     // R: Folder Vest
-          body.lanyardFolderUrl || '-',                  // S: Folder Lanyard
-          pricing.grandTotal,                            // T: Total Harga
-          pricing.payableWithUniqueCode,                 // U: Nominal Bayar (+Kode Unik)
-          pricing.remainingBalance,                      // V: Sisa Tagihan
-          'WAITING',                                     // W: Status Vest
-          'WAITING',                                     // X: Status Lanyard
-          paymentStatusDefault,                          // Y: Keterangan Bayar
-          '',                                            // Z: Catatan Admin
+          timestampSheet,                                                   // A: Timestamp
+          invoiceNo,                                                        // B: No. Invoice
+          customerEmail,                                                    // C: Email Address
+          customerName,                                                     // D: Nama Lengkap Pemesan
+          `'${normalizedWa}`,                                               // E: Nomor WhatsApp
+          groupName,                                                        // F: Nama Kelompok
+          menuLabel,                                                        // G: Menu Vest
+          colorDisplay,                                                     // H: Pilihan Warna Vest
+          pricing.totalPcs,                                                 // I: Total Pcs
+          pricing.jumboSummaryText,                                         // J: Rincian Jumbo
+          toSheetHyperlink(body.fileLinks?.mockupUrl, 'Lihat Mockup'),      // K: Mockup Vest
+          toSheetHyperlink(body.fileLinks?.membersPdfUrl, 'Buka PDF'),      // L: Nama, Jabatan, Ukuran (PDF)
+          toSheetHyperlink(body.fileLinks?.frontDesignUrl, 'Design Depan'), // M: Design Depan
+          toSheetHyperlink(body.fileLinks?.backDesignUrl, 'Design Belakang'), // N: Design Belakang
+          toSheetHyperlink(body.fileLinks?.lanyardUrl, 'Design Lanyard'),   // O: Design Lanyard
+          idCardCell,                                                       // P: Design ID Card
+          toSheetHyperlink(body.vestFolderUrl, 'Folder Vest'),              // Q: Folder Vest
+          toSheetHyperlink(body.lanyardFolderUrl, 'Folder Lanyard'),        // R: Folder Lanyard
+          pricing.grandTotal,                                               // S: Total Harga
+          pricing.payableWithUniqueCode,                                    // T: Nominal Bayar (+Kode Unik)
+          pricing.remainingBalance,                                         // U: Sisa Tagihan
+          'WAITING',                                                        // V: Status Vest
+          'WAITING',                                                        // W: Status Lanyard
+          paymentStatusDefault,                                             // X: Keterangan Bayar
+          '',                                                               // Y: Catatan Admin
         ]);
         sheetsSaved = true;
       } catch (err) {

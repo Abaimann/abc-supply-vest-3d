@@ -14,6 +14,7 @@ const leagueSpartan = League_Spartan({
   weight: ['600', '700'],
   variable: '--font-next-display',
   display: 'swap',
+  preload: false,
 });
 
 const michroma = Michroma({
@@ -21,6 +22,7 @@ const michroma = Michroma({
   weight: ['400'],
   variable: '--font-next-outlier',
   display: 'swap',
+  preload: false,
 });
 
 const bricolageGrotesque = Bricolage_Grotesque({
@@ -28,6 +30,7 @@ const bricolageGrotesque = Bricolage_Grotesque({
   weight: ['700', '800'],
   variable: '--font-next-rebel',
   display: 'swap',
+  preload: false,
 });
 
 const spaceGrotesk = Space_Grotesk({

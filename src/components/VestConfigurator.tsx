@@ -2,14 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { createVestViewer } from '@/scene/vestViewer.js';
-import { processUploadedArtwork } from '@/scene/removeBackground.js';
 import { RING_SLOTS, KEYCHAIN_CATALOG } from '@/scene/keychains.js';
-import {
-  composeMockupCanvas,
-  downloadCanvasAsPng,
-  buildMockupFilename,
-} from '@/scene/mockupExporter.js';
 
 type ArtSlotKey = 'front' | 'back';
 type RingId = 'ring-1' | 'ring-2' | 'ring-3' | 'ring-4';
@@ -162,7 +155,7 @@ export default function VestConfigurator() {
     activeArtTabRef.current = activeArtTab;
   }, [activeArtTab]);
 
-  // Mount Three.js viewer once
+  // Mount Three.js viewer dynamically (keeps heavy WebGL loader out of initial JS parse)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -177,46 +170,59 @@ export default function VestConfigurator() {
       setLowerHex(matched.color);
     }
 
-    const viewer = createVestViewer({
-      canvas,
-      onProgress(pct: number) {
-        setLoadPct(pct);
-      },
-      onReady() {
-        setIsReady(true);
-        const startHex = matched ? matched.color : '#68091A';
-        viewer.setColorConfig({
-          mode: '1_warna',
-          upperHex: startHex,
-          lowerHex: startHex,
-          pocketHex: startHex,
-          webbingHex: startHex,
-        });
-      },
-      onError() {
-        setLoadError(true);
-      },
-      onUserInteract() {
-        setAutoRotate(false);
-      },
-      onSlotDrag(slotKey: ArtSlotKey, coords: { offsetX: number; offsetY: number }) {
-        setSlots((prev) => ({
-          ...prev,
-          [slotKey]: {
-            ...prev[slotKey],
-            offsetX: coords.offsetX,
-            offsetY: coords.offsetY,
-          },
-        }));
-      },
-    }) as ViewerApi;
+    let cancelled = false;
+    let mountedViewer: ViewerApi | null = null;
 
-    viewerRef.current = viewer;
+    void import('@/scene/vestViewer.js')
+      .then(({ createVestViewer }) => {
+        if (cancelled) return;
+        const viewer = createVestViewer({
+          canvas,
+          onProgress(pct: number) {
+            setLoadPct(pct);
+          },
+          onReady() {
+            setIsReady(true);
+            const startHex = matched ? matched.color : '#68091A';
+            viewer.setColorConfig({
+              mode: '1_warna',
+              upperHex: startHex,
+              lowerHex: startHex,
+              pocketHex: startHex,
+              webbingHex: startHex,
+            });
+          },
+          onError() {
+            setLoadError(true);
+          },
+          onUserInteract() {
+            setAutoRotate(false);
+          },
+          onSlotDrag(slotKey: ArtSlotKey, coords: { offsetX: number; offsetY: number }) {
+            setSlots((prev) => ({
+              ...prev,
+              [slotKey]: {
+                ...prev[slotKey],
+                offsetX: coords.offsetX,
+                offsetY: coords.offsetY,
+              },
+            }));
+          },
+        }) as ViewerApi;
+
+        mountedViewer = viewer;
+        viewerRef.current = viewer;
+      })
+      .catch((err) => {
+        console.error('Failed to initialize 3D viewer module:', err);
+        if (!cancelled) setLoadError(true);
+      });
 
     return () => {
+      cancelled = true;
       if (npTimerRef.current) clearTimeout(npTimerRef.current);
       if (bgTolTimerRef.current) clearTimeout(bgTolTimerRef.current);
-      viewer.dispose();
+      if (mountedViewer) mountedViewer.dispose();
       viewerRef.current = null;
     };
   }, []);
@@ -324,8 +330,9 @@ export default function VestConfigurator() {
   };
 
   const applyProcessedArtwork = useCallback(
-    (slotKey: ArtSlotKey, slotData: SlotData) => {
+    async (slotKey: ArtSlotKey, slotData: SlotData) => {
       if (!slotData.rawImage || !viewerRef.current) return slotData;
+      const { processUploadedArtwork } = await import('@/scene/removeBackground.js');
       const result = processUploadedArtwork(slotData.rawImage, {
         removeBg: slotData.removeBg,
         tolerance: slotData.bgTolerance,
@@ -335,7 +342,7 @@ export default function VestConfigurator() {
         bgRemoved: boolean;
       };
 
-      viewerRef.current.setSlotArtwork(slotKey, result.canvas, {
+      viewerRef.current?.setSlotArtwork(slotKey, result.canvas, {
         offsetX: slotData.offsetX,
         offsetY: slotData.offsetY,
         scale: slotData.scale,
@@ -358,17 +365,17 @@ export default function VestConfigurator() {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      setSlots((prev) => {
-        const updatedBase: SlotData = {
-          ...prev[slotKey],
-          rawImage: img,
-          fileName: file.name,
-          offsetX: 0,
-          offsetY: 0,
-          scale: 1.0,
-        };
-        const processed = applyProcessedArtwork(slotKey, updatedBase);
-        return { ...prev, [slotKey]: processed };
+      const updatedBase: SlotData = {
+        ...slots[slotKey],
+        rawImage: img,
+        fileName: file.name,
+        offsetX: 0,
+        offsetY: 0,
+        scale: 1.0,
+      };
+      setSlots((prev) => ({ ...prev, [slotKey]: updatedBase }));
+      void applyProcessedArtwork(slotKey, updatedBase).then((processed) => {
+        setSlots((prev) => ({ ...prev, [slotKey]: processed }));
       });
       setActiveArtTab(slotKey);
       if (slotKey === 'back') {
@@ -387,25 +394,28 @@ export default function VestConfigurator() {
   };
 
   const handleToggleRemoveBg = (checked: boolean) => {
-    setSlots((prev) => {
-      const target = { ...prev[activeArtTab], removeBg: checked };
-      const updated = target.rawImage ? applyProcessedArtwork(activeArtTab, target) : target;
-      return { ...prev, [activeArtTab]: updated };
-    });
+    const target = { ...slots[activeArtTab], removeBg: checked };
+    setSlots((prev) => ({ ...prev, [activeArtTab]: target }));
+    if (target.rawImage) {
+      const tabSnap = activeArtTab;
+      void applyProcessedArtwork(tabSnap, target).then((updated) => {
+        setSlots((prev) => ({ ...prev, [tabSnap]: updated }));
+      });
+    }
   };
 
   const handleBgTolChange = (val: number) => {
+    const tabSnap = activeArtTabRef.current;
+    const snapSlot = { ...slots[tabSnap], bgTolerance: val };
     setSlots((prev) => ({
       ...prev,
-      [activeArtTab]: { ...prev[activeArtTab], bgTolerance: val },
+      [tabSnap]: snapSlot,
     }));
     if (bgTolTimerRef.current) clearTimeout(bgTolTimerRef.current);
-    const tabSnap = activeArtTabRef.current;
     bgTolTimerRef.current = setTimeout(() => {
-      setSlots((prev) => {
-        const cur = prev[tabSnap];
-        if (!cur.rawImage || !cur.removeBg) return prev;
-        return { ...prev, [tabSnap]: applyProcessedArtwork(tabSnap, cur) };
+      if (!snapSlot.rawImage || !snapSlot.removeBg) return;
+      void applyProcessedArtwork(tabSnap, snapSlot).then((updated) => {
+        setSlots((prev) => ({ ...prev, [tabSnap]: updated }));
       });
     }, 40);
   };
@@ -538,11 +548,12 @@ export default function VestConfigurator() {
   }, [slots, ringKeychains, colorMode, upperHex, lowerHex, pocketSource, webbingSource, nameInput, roleInput, nameplateStyle]);
 
   const refreshExportPreview = useCallback(
-    (mode: ExportMode, transparent: boolean) => {
+    async (mode: ExportMode, transparent: boolean) => {
       const viewer = viewerRef.current;
       const previewCanvas = exportPreviewCanvasRef.current;
       if (!viewer || !previewCanvas) return;
 
+      const { composeMockupCanvas } = await import('@/scene/mockupExporter.js');
       const fullCanvas = composeMockupCanvas({
         viewer,
         mode,
@@ -572,8 +583,8 @@ export default function VestConfigurator() {
   );
 
   const handleOpenDownload = () => {
-    refreshExportPreview(exportMode, exportTransparent);
     exportDialogRef.current?.showModal();
+    void refreshExportPreview(exportMode, exportTransparent);
   };
 
   const handleConfirmDownload = async () => {
@@ -581,6 +592,9 @@ export default function VestConfigurator() {
     if (!fullCanvas) return;
     setIsDownloading(true);
     try {
+      const { buildMockupFilename, downloadCanvasAsPng } = await import(
+        '@/scene/mockupExporter.js'
+      );
       const effLowerHex = colorMode === '2_warna' ? lowerHex : upperHex;
       const effPocketHex =
         colorMode === '2_warna'
@@ -744,7 +758,7 @@ export default function VestConfigurator() {
                 <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
                 <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
               </svg>
-              <span>Unduh mockup</span>
+              <span>Unduh<span className="download-label-suffix"> mockup</span></span>
             </button>
             <button
               type="button"
@@ -830,19 +844,19 @@ export default function VestConfigurator() {
               <span className="section-label">Sudut pandang</span>
               <div className="thumb-grid" role="group" aria-label="Pilihan sudut kamera">
                 <button type="button" className="thumb-btn" aria-pressed={preset === 'front'} onClick={() => handlePreset('front')}>
-                  <img src="/thumbs/thumb_front.png" alt="Tampak depan" width={60} height={60} />
+                  <img src="/thumbs/thumb_front.webp" alt="Tampak depan" width={60} height={60} loading="lazy" decoding="async" />
                   <span>Depan</span>
                 </button>
                 <button type="button" className="thumb-btn" aria-pressed={preset === 'persp'} onClick={() => handlePreset('persp')}>
-                  <img src="/thumbs/thumb_persp.png" alt="Tampak 3/4" width={60} height={60} />
+                  <img src="/thumbs/thumb_persp.webp" alt="Tampak 3/4" width={60} height={60} loading="lazy" decoding="async" />
                   <span>3/4</span>
                 </button>
                 <button type="button" className="thumb-btn" aria-pressed={preset === 'back'} onClick={() => handlePreset('back')}>
-                  <img src="/thumbs/thumb_back.png" alt="Tampak belakang" width={60} height={60} />
+                  <img src="/thumbs/thumb_back.webp" alt="Tampak belakang" width={60} height={60} loading="lazy" decoding="async" />
                   <span>Belakang</span>
                 </button>
                 <button type="button" className="thumb-btn" aria-pressed={preset === 'chest'} onClick={() => handlePreset('chest')}>
-                  <img src="/thumbs/thumb_chest.png" alt="Detail dada" width={60} height={60} />
+                  <img src="/thumbs/thumb_chest.webp" alt="Detail dada" width={60} height={60} loading="lazy" decoding="async" />
                   <span>Dada</span>
                 </button>
               </div>

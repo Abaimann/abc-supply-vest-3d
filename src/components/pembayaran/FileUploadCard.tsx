@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   ExternalLink,
   FileText,
@@ -91,7 +91,7 @@ function FilePreviewItem({
   );
 }
 
-export default function FileUploadCard({
+function FileUploadCard({
   id,
   label,
   hint,
@@ -187,6 +187,8 @@ export default function FileUploadCard({
               <img
                 src={example.imageSrc}
                 alt={example.alt}
+                loading="lazy"
+                decoding="async"
                 className="block h-12 w-auto max-w-none rounded"
               />
             </button>
@@ -200,6 +202,8 @@ export default function FileUploadCard({
               <img
                 src={example.imageSrc}
                 alt={example.alt}
+                loading="lazy"
+                decoding="async"
                 className="max-h-56 w-full object-contain"
               />
             </button>
@@ -335,3 +339,5 @@ export default function FileUploadCard({
     </div>
   );
 }
+
+export default memo(FileUploadCard);

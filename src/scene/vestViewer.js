@@ -82,9 +82,11 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     canvas,
     antialias: true,
     alpha: true,
-    preserveDrawingBuffer: true,
+    powerPreference: 'default',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const isMobileGpu =
+    window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -92,7 +94,8 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.environment = createStudioEnvironment(renderer);
+  const envTexture = createStudioEnvironment(renderer);
+  scene.environment = envTexture;
   const floorDisc = createFloorShadowDisc();
   scene.add(floorDisc);
 
@@ -114,7 +117,8 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
   const keyLight = new THREE.DirectionalLight(0xfff6ee, 2.35);
   keyLight.position.set(-1.6, 1.5, 2.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  const shadowSize = isMobileGpu ? 512 : 1024;
+  keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
@@ -219,7 +223,25 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let autoRotateDesired = false;
+  let vestRoot = null;
+  let disposed = false;
+  let isTabVisible = typeof document !== 'undefined' ? !document.hidden : true;
+  let isCanvasVisible = true;
+  let hasActiveKeychain = false;
+  let rafId = 0;
+  let idleTicks = 0;
+  let lastTime = performance.now();
 
+  function requestRender() {
+    if (disposed || !isTabVisible || !isCanvasVisible) return;
+    idleTicks = 0;
+    if (!rafId) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  controls.addEventListener('change', requestRender);
   controls.addEventListener('start', () => {
     camAnim = null;
     controls.enableDamping = true;
@@ -228,6 +250,7 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
       controls.autoRotate = false;
       if (onUserInteract) onUserInteract();
     }
+    requestRender();
   });
 
   function updateSize() {
@@ -238,11 +261,38 @@ export function createVestViewer({ canvas, onProgress, onReady, onError, onUserI
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    requestRender();
   }
 
   const ro = new ResizeObserver(updateSize);
   if (canvas.parentElement) ro.observe(canvas.parentElement);
   updateSize();
+
+  const handleVisibilityChange = () => {
+    isTabVisible = !document.hidden;
+    if (isTabVisible) {
+      requestRender();
+    } else if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      const entry = entries[0];
+      isCanvasVisible = Boolean(entry ? entry.isIntersecting : true);
+      if (isCanvasVisible) {
+        requestRender();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    },
+    { threshold: 0.01 }
+  );
+  io.observe(canvas);
 
   function attachYokeSplitShader(material, uniforms, cacheKey) {
     material.customProgramCacheKey = () => cacheKey;
@@ -327,6 +377,7 @@ if ( uTwoTone > 0.001 ) {
     targetColors.upperStitch.set(effUpper).multiplyScalar(0.38);
     targetColors.lowerStitch.set(effLower).multiplyScalar(0.38);
     targetColors.pocketStitch.set(effPocket).multiplyScalar(0.38);
+    requestRender();
   }
 
   function setFabricColor(hex) {
@@ -366,6 +417,7 @@ if ( uTwoTone > 0.001 ) {
 
     if (slot.defaultMesh) slot.defaultMesh.visible = false;
     if (slot.customMesh) slot.customMesh.visible = true;
+    requestRender();
   }
 
   function updateSlotTransform(slotKey, transform) {
@@ -374,6 +426,7 @@ if ( uTwoTone > 0.001 ) {
     slot.transform = { ...slot.transform, ...transform };
     renderArtworkToSlot(slot.canvas, slot.sourceCanvas, slotKey, slot.transform);
     slot.texture.needsUpdate = true;
+    requestRender();
   }
 
   function resetSlotArtwork(slotKey) {
@@ -394,6 +447,7 @@ if ( uTwoTone > 0.001 ) {
     if (dragLogoSlot === slotKey) {
       setDragLogoSlot(null);
     }
+    requestRender();
   }
 
   function setDragLogoSlot(slotKey) {
@@ -508,6 +562,7 @@ if ( uTwoTone > 0.001 ) {
       mat.polygonOffsetUnits = -1;
       mat.needsUpdate = true;
       if (prev) prev.dispose();
+      requestRender();
       return;
     }
 
@@ -530,6 +585,7 @@ if ( uTwoTone > 0.001 ) {
       mat.needsUpdate = true;
       customNameplateTex = null;
       if (prev) prev.dispose();
+      requestRender();
       return;
     }
 
@@ -539,6 +595,7 @@ if ( uTwoTone > 0.001 ) {
     mat.map = customNameplateTex;
     mat.needsUpdate = true;
     if (prev) prev.dispose();
+    requestRender();
   }
 
   function glideCameraTo(toPos, toTarget) {
@@ -548,6 +605,7 @@ if ( uTwoTone > 0.001 ) {
       controls.enableDamping = true;
       controls.update();
       camAnim = null;
+      requestRender();
       return;
     }
 
@@ -577,6 +635,7 @@ if ( uTwoTone > 0.001 ) {
       elapsed: 0,
       duration,
     };
+    requestRender();
   }
 
   function goToPreset(presetKey) {
@@ -675,6 +734,16 @@ if ( uTwoTone > 0.001 ) {
     return THREE.MathUtils.clamp(maxReqRad, 0.08, 0.36);
   }
 
+  function syncActiveKeychainFlag() {
+    hasActiveKeychain = false;
+    for (const a of ringAnchors.values()) {
+      if (a.instance) {
+        hasActiveKeychain = true;
+        break;
+      }
+    }
+  }
+
   function applyKeychainToAnchor(anchor, keychainId) {
     if (anchor.instance) {
       anchor.group.remove(anchor.instance.root);
@@ -684,10 +753,17 @@ if ( uTwoTone > 0.001 ) {
 
     const nextId = keychainId || 'none';
     anchor.currentId = nextId;
-    if (nextId === 'none') return;
+    if (nextId === 'none') {
+      syncActiveKeychainFlag();
+      requestRender();
+      return;
+    }
 
     const inst = createKeychainModel(nextId);
-    if (!inst) return;
+    if (!inst) {
+      syncActiveKeychainFlag();
+      return;
+    }
 
     anchor.group.add(inst.root);
     anchor.instance = inst;
@@ -700,6 +776,8 @@ if ( uTwoTone > 0.001 ) {
     const initialBounce = prefersReducedMotion.matches ? 0 : anchor.bounceX;
     inst.pendulum.rotation.x = -(anchor.restPitchRad + initialBounce);
     inst.pendulum.rotation.z = 0;
+    syncActiveKeychainFlag();
+    requestRender();
   }
 
   function initRingAnchors(dringMeshes, colliderMeshes) {
@@ -810,6 +888,7 @@ if ( uTwoTone > 0.001 ) {
   function setAutoRotate(enabled) {
     autoRotateDesired = Boolean(enabled) && !prefersReducedMotion.matches;
     controls.autoRotate = autoRotateDesired;
+    requestRender();
   }
 
   // Load Draco-compressed vest GLB
@@ -818,8 +897,7 @@ if ( uTwoTone > 0.001 ) {
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  let disposed = false;
+  const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
 
   gltfLoader.load(
     '/models/vest_kkn_web.glb',
@@ -957,6 +1035,7 @@ if ( uTwoTone > 0.001 ) {
         );
       }
 
+      vestRoot = root;
       scene.add(root);
       root.updateMatrixWorld(true);
       initRingAnchors(dringMeshes, colliderMeshes);
@@ -964,6 +1043,7 @@ if ( uTwoTone > 0.001 ) {
       applyTargetColorsImmediate();
       applyDefaultSilverHardware();
       setNameplate(nameplateState.name, nameplateState.role, nameplateState.style);
+      requestRender();
       if (onReady && !disposed) onReady();
     },
     (xhr) => {
@@ -981,41 +1061,84 @@ if ( uTwoTone > 0.001 ) {
     }
   );
 
-  // Render loop
-  let rafId = 0;
-  let lastTime = performance.now();
+  // Smart on-demand / idle-sleep render loop (sleeps at 0% GPU when settled)
+  function colorDistSq(a, b) {
+    const dr = a.r - b.r;
+    const dg = a.g - b.g;
+    const db = a.b - b.b;
+    return dr * dr + dg * dg + db * db;
+  }
 
   function animate(now) {
-    rafId = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    if (disposed || !isTabVisible || !isCanvasVisible) {
+      rafId = 0;
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
 
     // Smooth cloth color & two-tone split transition
     const colorLerp = prefersReducedMotion.matches ? 1 : Math.min(1, dt * 10);
-    if (materials.Mat_Vest_Maroon_Twill) materials.Mat_Vest_Maroon_Twill.color.lerp(targetColors.lowerOuter, colorLerp);
-    if (materials.Pocket_Twill) materials.Pocket_Twill.color.lerp(targetColors.pocketOuter, colorLerp);
-    if (materials.Mat_Vest_Bias_Trim) materials.Mat_Vest_Bias_Trim.color.lerp(targetColors.upperTrim, colorLerp);
-    if (materials.Bottom_Hem_Trim) materials.Bottom_Hem_Trim.color.lerp(targetColors.lowerTrim, colorLerp);
-    if (materials.Mat_Vest_Webbing_Strap) materials.Mat_Vest_Webbing_Strap.color.lerp(targetColors.webbing, colorLerp);
-    if (materials.Mat_Vest_Maroon_Lining) materials.Mat_Vest_Maroon_Lining.color.lerp(targetColors.lining, colorLerp);
-    if (materials.Mat_Maroon_Topstitch) materials.Mat_Maroon_Topstitch.color.lerp(targetColors.lowerStitch, colorLerp);
-    if (materials.Webbing_Stitch) materials.Webbing_Stitch.color.lerp(targetColors.webbingStitch, colorLerp);
-    if (materials.Pocket_Stitch) materials.Pocket_Stitch.color.lerp(targetColors.pocketStitch, colorLerp);
+    const EPS_SQ = 0.000001;
+    let colorsMoving = false;
 
-    bodySplitUniforms.uUpperColor.value.lerp(targetColors.upperOuter, colorLerp);
-    bodySplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
-      bodySplitUniforms.uTwoTone.value,
-      targetTwoTone,
-      colorLerp
-    );
-    stitchSplitUniforms.uUpperColor.value.lerp(targetColors.upperStitch, colorLerp);
-    stitchSplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
-      stitchSplitUniforms.uTwoTone.value,
-      targetTwoTone,
-      colorLerp
-    );
+    const lerpMatColor = (mat, target) => {
+      if (!mat) return;
+      if (colorDistSq(mat.color, target) > EPS_SQ) {
+        mat.color.lerp(target, colorLerp);
+        colorsMoving = true;
+      } else {
+        mat.color.copy(target);
+      }
+    };
+
+    lerpMatColor(materials.Mat_Vest_Maroon_Twill, targetColors.lowerOuter);
+    lerpMatColor(materials.Pocket_Twill, targetColors.pocketOuter);
+    lerpMatColor(materials.Mat_Vest_Bias_Trim, targetColors.upperTrim);
+    lerpMatColor(materials.Bottom_Hem_Trim, targetColors.lowerTrim);
+    lerpMatColor(materials.Mat_Vest_Webbing_Strap, targetColors.webbing);
+    lerpMatColor(materials.Mat_Vest_Maroon_Lining, targetColors.lining);
+    lerpMatColor(materials.Mat_Maroon_Topstitch, targetColors.lowerStitch);
+    lerpMatColor(materials.Webbing_Stitch, targetColors.webbingStitch);
+    lerpMatColor(materials.Pocket_Stitch, targetColors.pocketStitch);
+
+    if (colorDistSq(bodySplitUniforms.uUpperColor.value, targetColors.upperOuter) > EPS_SQ) {
+      bodySplitUniforms.uUpperColor.value.lerp(targetColors.upperOuter, colorLerp);
+      colorsMoving = true;
+    } else {
+      bodySplitUniforms.uUpperColor.value.copy(targetColors.upperOuter);
+    }
+    if (Math.abs(bodySplitUniforms.uTwoTone.value - targetTwoTone) > 0.0004) {
+      bodySplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
+        bodySplitUniforms.uTwoTone.value,
+        targetTwoTone,
+        colorLerp
+      );
+      colorsMoving = true;
+    } else {
+      bodySplitUniforms.uTwoTone.value = targetTwoTone;
+    }
+
+    if (colorDistSq(stitchSplitUniforms.uUpperColor.value, targetColors.upperStitch) > EPS_SQ) {
+      stitchSplitUniforms.uUpperColor.value.lerp(targetColors.upperStitch, colorLerp);
+      colorsMoving = true;
+    } else {
+      stitchSplitUniforms.uUpperColor.value.copy(targetColors.upperStitch);
+    }
+    if (Math.abs(stitchSplitUniforms.uTwoTone.value - targetTwoTone) > 0.0004) {
+      stitchSplitUniforms.uTwoTone.value = THREE.MathUtils.lerp(
+        stitchSplitUniforms.uTwoTone.value,
+        targetTwoTone,
+        colorLerp
+      );
+      colorsMoving = true;
+    } else {
+      stitchSplitUniforms.uTwoTone.value = targetTwoTone;
+    }
 
     // Smooth camera preset glide along spherical orbit arc with C2 quintic easing
+    let controlsChanged = false;
     if (camAnim) {
       camAnim.elapsed += dt;
       const rawT = Math.min(1, camAnim.elapsed / camAnim.duration);
@@ -1034,8 +1157,9 @@ if ( uTwoTone > 0.001 ) {
         camAnim = null;
         controls.enableDamping = true;
       }
+      controlsChanged = true;
     } else {
-      controls.update();
+      controlsChanged = Boolean(controls.update());
     }
 
     // Subtle natural gravity pendulum sway on attached keychains
@@ -1068,9 +1192,28 @@ if ( uTwoTone > 0.001 ) {
     }
 
     renderer.render(scene, camera);
+
+    const isAnimating =
+      Boolean(camAnim) ||
+      autoRotateDesired ||
+      colorsMoving ||
+      hasActiveKeychain ||
+      controlsChanged;
+
+    if (isAnimating) {
+      idleTicks = 0;
+    } else {
+      idleTicks += 1;
+    }
+
+    if (isAnimating || idleTicks < 24) {
+      rafId = requestAnimationFrame(animate);
+    } else {
+      rafId = 0;
+    }
   }
 
-  rafId = requestAnimationFrame(animate);
+  requestRender();
 
   return {
     setColorConfig,
@@ -1088,7 +1231,12 @@ if ( uTwoTone > 0.001 ) {
     setAutoRotate,
     dispose() {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      io.disconnect();
       canvas.removeEventListener('pointerdown', handlePointerDown, { capture: true });
       canvas.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('pointerup', handlePointerUp);
@@ -1097,6 +1245,35 @@ if ( uTwoTone > 0.001 ) {
       controls.dispose();
       dracoLoader.dispose();
       clearAllKeychains();
+      if (vestRoot) {
+        const disposedMats = new Set();
+        const disposedTexs = new Set();
+        vestRoot.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          const matList = Array.isArray(obj.material)
+            ? obj.material
+            : obj.material
+              ? [obj.material]
+              : [];
+          for (const mat of matList) {
+            if (!mat || disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
+            for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+              const tex = mat[key];
+              if (tex && !disposedTexs.has(tex)) {
+                disposedTexs.add(tex);
+                tex.dispose();
+              }
+            }
+            mat.dispose();
+          }
+        });
+        vestRoot = null;
+      }
+      if (floorDisc.geometry) floorDisc.geometry.dispose();
+      if (floorDisc.material?.map) floorDisc.material.map.dispose();
+      if (floorDisc.material) floorDisc.material.dispose();
+      if (envTexture) envTexture.dispose();
       for (const m of clonedMaterials) m.dispose();
       if (customNameplateTex) customNameplateTex.dispose();
       if (slots.front.texture) slots.front.texture.dispose();

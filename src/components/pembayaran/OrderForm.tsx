@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -28,7 +29,11 @@ import {
   VestSize,
 } from '@/lib/pricing';
 import FileUploadCard from './FileUploadCard';
-import InvoiceSuccessView, { InvoiceData } from './InvoiceSuccessView';
+import type { InvoiceData } from './InvoiceSuccessView';
+
+const InvoiceSuccessView = dynamic(() => import('./InvoiceSuccessView'), {
+  ssr: false,
+});
 
 interface MemberRow {
   id: string;
@@ -89,7 +94,7 @@ function uploadFileResumable(
   });
 }
 
-function ColorSwatchGrid({
+const ColorSwatchGrid = memo(function ColorSwatchGrid({
   label,
   selected,
   onSelect,
@@ -142,7 +147,7 @@ function ColorSwatchGrid({
       {error && <p className="text-xs font-medium text-red-600">{error}</p>}
     </div>
   );
-}
+});
 
 export default function OrderForm() {
   const [logoError, setLogoError] = useState(false);
@@ -992,7 +997,7 @@ export default function OrderForm() {
                     title: 'Design Lanyard (Format 90 × 2 cm)',
                     caption:
                       'Desain memanjang 90 × 2 cm siap cetak. Geser ke samping untuk melihat detail atau tap Perbesar.',
-                    imageSrc: '/examples/contoh-design-lanyard.png',
+                    imageSrc: '/examples/contoh-design-lanyard.webp',
                     alt: 'Contoh desain lanyard format memanjang 90 x 2 cm',
                     layout: 'ribbon',
                     pdfHref: '/examples/contoh-design-lanyard.pdf',

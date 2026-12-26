@@ -1158,13 +1158,50 @@ button:disabled,
 }
 
 @media (max-width: 40rem) {
+  .topbar__inner {
+    gap: var(--space-xs);
+    min-height: 54px;
+  }
+
+  .wordmark {
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+  }
+
+  .topbar__actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
   .nav-btn--home {
-    padding: var(--space-0) var(--space-xs);
-    font-size: var(--text-xs);
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 0.75rem;
   }
 
   .btn-download-trigger {
-    padding: var(--space-0) var(--space-xs);
-    font-size: var(--text-xs);
+    min-height: 32px;
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 0.75rem;
+  }
+
+  .btn-download-trigger svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .download-label-suffix {
+    display: none;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .icon-btn svg {
+    width: 15px;
+    height: 15px;
   }
 }

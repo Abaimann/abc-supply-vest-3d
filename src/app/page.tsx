@@ -3,8 +3,8 @@ import '@/styles/portal.css';
 
 // Ganti handle di sini bila nama akun berubah
 const SOCIALS = {
-  instagram: { handle: 'abcsupply', url: 'https://www.instagram.com/abcsupply' },
-  tiktok: { handle: 'abcsupply', url: 'https://www.tiktok.com/@abcsupply' },
+  instagram: { handle: 'abcsupply.7', url: 'https://www.instagram.com/abcsupply.7/' },
+  tiktok: { handle: 'abc.supply', url: 'https://www.tiktok.com/@abc.supply' },
 };
 
 export default function HomePage() {

@@ -12,7 +12,64 @@ const DRIVE_FILES_BASE = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3/files';
 
 export const ORDERS_TAB_NAME = 'Orders';
+export const DASHBOARD_TAB_NAME = 'Dashboard';
 export const PRICING_TAB_NAME = 'Pengaturan Harga';
+
+export function toSheetHyperlink(
+  url: string | null | undefined,
+  label: string,
+  separator: ',' | ';' = ';'
+): string {
+  const cleanUrl = String(url ?? '').trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) return '-';
+  const escapedUrl = cleanUrl.replace(/"/g, '""');
+  const escapedLabel = String(label || 'Buka Link').replace(/"/g, '""');
+  return `=HYPERLINK("${escapedUrl}"${separator}"${escapedLabel}")`;
+}
+
+function rgb(hex: string): { red: number; green: number; blue: number } {
+  const clean = hex.replace('#', '');
+  return {
+    red: Number((parseInt(clean.slice(0, 2), 16) / 255).toFixed(4)),
+    green: Number((parseInt(clean.slice(2, 4), 16) / 255).toFixed(4)),
+    blue: Number((parseInt(clean.slice(4, 6), 16) / 255).toFixed(4)),
+  };
+}
+
+function solidBorder(hex: string, style: 'SOLID' | 'SOLID_MEDIUM' = 'SOLID') {
+  return {
+    style,
+    color: rgb(hex),
+  };
+}
+
+const ORDERS_COLUMN_WIDTHS = [
+  145, // A: Timestamp
+  155, // B: No. Invoice
+  215, // C: Email Address
+  175, // D: Nama Lengkap Pemesan
+  145, // E: Nomor WhatsApp
+  235, // F: Nama Kelompok
+  215, // G: Menu Vest
+  215, // H: Pilihan Warna Vest
+  85,  // I: Total Pcs
+  200, // J: Rincian Jumbo
+  122, // K: Mockup Vest
+  132, // L: Nama, Jabatan, Ukuran (PDF)
+  122, // M: Design Depan
+  128, // N: Design Belakang
+  126, // O: Design Lanyard
+  128, // P: Design ID Card
+  118, // Q: Folder Vest
+  128, // R: Folder Lanyard
+  138, // S: Total Harga
+  155, // T: Nominal Bayar (+Kode Unik)
+  138, // U: Sisa Tagihan
+  120, // V: Status Vest
+  126, // W: Status Lanyard
+  172, // X: Keterangan Bayar
+  230, // Y: Catatan Admin
+];
 
 export const ORDERS_HEADERS = [
   'Timestamp',
@@ -24,7 +81,6 @@ export const ORDERS_HEADERS = [
   'Menu Vest',
   'Pilihan Warna Vest',
   'Total Pcs',
-  'Rekap Ukuran',
   'Rincian Jumbo',
   'Mockup Vest',
   'Nama, Jabatan, Ukuran (PDF)',
@@ -104,64 +160,56 @@ function parseNumericCell(raw: unknown, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-export async function ensureMasterSheets(accessToken: string): Promise<void> {
-  const spreadsheetId = process.env.SPREADSHEET_ID?.trim();
-  if (!spreadsheetId) {
-    throw new Error('SPREADSHEET_ID belum diatur.');
-  }
-
-  const metaRes = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets(properties(sheetId,title,gridProperties),conditionalFormats)`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
+export async function applyMasterSheetsStyling(
+  accessToken: string,
+  spreadsheetId: string
+): Promise<void> {
+  const fetchMeta = async () => {
+    const res = await fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=properties(timeZone),sheets(properties(sheetId,title,index,gridProperties),conditionalFormats,bandedRanges)`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gagal membaca metadata Google Sheets (${res.status}): ${errText}`);
     }
-  );
-
-  if (!metaRes.ok) {
-    const errText = await metaRes.text();
-    throw new Error(`Gagal membaca metadata Google Sheets (${metaRes.status}): ${errText}`);
-  }
-
-  const meta = (await metaRes.json()) as {
-    sheets?: Array<{
-      properties?: {
-        sheetId?: number;
-        title?: string;
-        gridProperties?: { rowCount?: number; columnCount?: number; frozenRowCount?: number };
-      };
-      conditionalFormats?: unknown[];
-    }>;
+    return (await res.json()) as {
+      properties?: { timeZone?: string };
+      sheets?: Array<{
+        properties?: {
+          sheetId?: number;
+          title?: string;
+          index?: number;
+          gridProperties?: {
+            rowCount?: number;
+            columnCount?: number;
+            frozenRowCount?: number;
+            frozenColumnCount?: number;
+            hideGridlines?: boolean;
+          };
+        };
+        conditionalFormats?: unknown[];
+        bandedRanges?: Array<{ bandedRangeId: number }>;
+      }>;
+    };
   };
 
-  const sheetMap = new Map<
-    string,
-    {
-      sheetId: number;
-      rowCount: number;
-      columnCount: number;
-      frozenRowCount: number;
-      conditionalFormatsCount: number;
-    }
-  >();
-  for (const s of meta.sheets ?? []) {
-    const title = s.properties?.title;
-    const sheetId = s.properties?.sheetId;
-    if (!title || typeof sheetId !== 'number') continue;
-    sheetMap.set(title, {
-      sheetId,
-      rowCount: s.properties?.gridProperties?.rowCount ?? 1000,
-      columnCount: s.properties?.gridProperties?.columnCount ?? 26,
-      frozenRowCount: s.properties?.gridProperties?.frozenRowCount ?? 0,
-      conditionalFormatsCount: Array.isArray(s.conditionalFormats)
-        ? s.conditionalFormats.length
-        : 0,
-    });
-  }
+  let meta = await fetchMeta();
+  const sheets = meta.sheets ?? [];
+  const findTab = (title: string) => sheets.find((s) => s.properties?.title === title);
 
-  const createRequests: Array<Record<string, unknown>> = [];
-  if (!sheetMap.has(ORDERS_TAB_NAME)) {
-    createRequests.push({
+  let ordersTab = findTab(ORDERS_TAB_NAME);
+  let dashboardTab = findTab(DASHBOARD_TAB_NAME);
+  let pricingTab = findTab(PRICING_TAB_NAME);
+  const defaultSheet1 = findTab('Sheet1');
+
+  const structuralRequests: Array<Record<string, unknown>> = [];
+
+  if (!ordersTab) {
+    structuralRequests.push({
       addSheet: {
         properties: {
           title: ORDERS_TAB_NAME,
@@ -170,285 +218,63 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
       },
     });
   }
-  if (!sheetMap.has(PRICING_TAB_NAME)) {
-    createRequests.push({
+  if (!pricingTab) {
+    structuralRequests.push({
       addSheet: {
-        properties: { title: PRICING_TAB_NAME },
+        properties: {
+          title: PRICING_TAB_NAME,
+          gridProperties: { rowCount: 50, columnCount: 3 },
+        },
       },
     });
   }
-
-  if (createRequests.length > 0) {
-    const batchRes = await fetch(
-      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ requests: createRequests }),
-        cache: 'no-store',
-      }
-    );
-
-    if (!batchRes.ok) {
-      const errText = await batchRes.text();
-      throw new Error(`Gagal membuat tab Master Google Sheets (${batchRes.status}): ${errText}`);
-    }
-
-    const createdData = (await batchRes.json()) as {
-      replies?: Array<{
-        addSheet?: {
-          properties?: {
-            sheetId?: number;
-            title?: string;
-            gridProperties?: { rowCount?: number; columnCount?: number; frozenRowCount?: number };
-          };
-        };
-      }>;
-    };
-    for (const reply of createdData.replies ?? []) {
-      const props = reply.addSheet?.properties;
-      if (props?.title && typeof props.sheetId === 'number') {
-        sheetMap.set(props.title, {
-          sheetId: props.sheetId,
-          rowCount: props.gridProperties?.rowCount ?? 1000,
-          columnCount: props.gridProperties?.columnCount ?? ORDERS_HEADERS.length,
-          frozenRowCount: props.gridProperties?.frozenRowCount ?? 0,
-          conditionalFormatsCount: 0,
+  if (!dashboardTab) {
+    if (defaultSheet1?.properties?.sheetId !== undefined) {
+      // Only reuse Sheet1 if it is empty
+      const checkS1 = await fetch(
+        `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent("'Sheet1'!A1:Z10")}`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: 'no-store',
+        }
+      );
+      const s1Data = checkS1.ok
+        ? ((await checkS1.json()) as { values?: unknown[][] })
+        : { values: [] };
+      if (!s1Data.values || s1Data.values.length === 0) {
+        structuralRequests.push({
+          updateSheetProperties: {
+            properties: {
+              sheetId: defaultSheet1.properties.sheetId,
+              title: DASHBOARD_TAB_NAME,
+            },
+            fields: 'title',
+          },
+        });
+      } else {
+        structuralRequests.push({
+          addSheet: {
+            properties: {
+              title: DASHBOARD_TAB_NAME,
+              gridProperties: { rowCount: 40, columnCount: 8, hideGridlines: true },
+            },
+          },
         });
       }
-    }
-  }
-
-  // Ensure Orders header row (A1:Z1) matches the 26-column production schema
-  const ordersCheckRes = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Z1`)}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    }
-  );
-  const ordersCheck = ordersCheckRes.ok
-    ? ((await ordersCheckRes.json()) as { values?: string[][] })
-    : { values: [] };
-
-  const currentHeader = ordersCheck.values?.[0] ?? [];
-  const headerMatches =
-    currentHeader.length === ORDERS_HEADERS.length &&
-    ORDERS_HEADERS.every((h, idx) => String(currentHeader[idx] ?? '').trim() === h);
-
-  const ordersInfo = sheetMap.get(ORDERS_TAB_NAME);
-  if (ordersInfo && ordersInfo.columnCount < ORDERS_HEADERS.length) {
-    await fetch(
-      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          requests: [
-            {
-              updateSheetProperties: {
-                properties: {
-                  sheetId: ordersInfo.sheetId,
-                  gridProperties: { columnCount: ORDERS_HEADERS.length },
-                },
-                fields: 'gridProperties.columnCount',
-              },
-            },
-          ],
-        }),
-        cache: 'no-store',
-      }
-    );
-    ordersInfo.columnCount = ORDERS_HEADERS.length;
-  }
-
-  if (!headerMatches) {
-    await fetch(
-      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Z1`)}?valueInputOption=RAW`,
-      {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ values: [ORDERS_HEADERS] }),
-        cache: 'no-store',
-      }
-    );
-  }
-
-  // Apply frozen header, maroon header style, Rupiah format, dropdowns, and color rules on Orders
-  if (ordersInfo && (!headerMatches || ordersInfo.conditionalFormatsCount === 0 || ordersInfo.frozenRowCount < 1)) {
-    const sid = ordersInfo.sheetId;
-    const maxRow = Math.max(ordersInfo.rowCount, 1000);
-    const formatRequests: Array<Record<string, unknown>> = [
-      // Freeze header row
-      {
-        updateSheetProperties: {
+    } else {
+      structuralRequests.push({
+        addSheet: {
           properties: {
-            sheetId: sid,
-            gridProperties: { frozenRowCount: 1 },
-          },
-          fields: 'gridProperties.frozenRowCount',
-        },
-      },
-      // Style header row A1:Z1 (deep maroon fill, bold white centered text, wrap)
-      {
-        repeatCell: {
-          range: {
-            sheetId: sid,
-            startRowIndex: 0,
-            endRowIndex: 1,
-            startColumnIndex: 0,
-            endColumnIndex: ORDERS_HEADERS.length,
-          },
-          cell: {
-            userEnteredFormat: {
-              backgroundColor: { red: 0.478, green: 0.047, blue: 0.094 },
-              textFormat: {
-                foregroundColor: { red: 1, green: 1, blue: 1 },
-                bold: true,
-              },
-              horizontalAlignment: 'CENTER',
-              verticalAlignment: 'MIDDLE',
-              wrapStrategy: 'WRAP',
-            },
-          },
-          fields:
-            'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)',
-        },
-      },
-      // Format currency columns T2:V (Total Harga, Nominal Bayar, Sisa Tagihan)
-      {
-        repeatCell: {
-          range: {
-            sheetId: sid,
-            startRowIndex: 1,
-            endRowIndex: maxRow,
-            startColumnIndex: 19,
-            endColumnIndex: 22,
-          },
-          cell: {
-            userEnteredFormat: {
-              numberFormat: {
-                type: 'CURRENCY',
-                pattern: '"Rp "#,##0',
-              },
-            },
-          },
-          fields: 'userEnteredFormat.numberFormat',
-        },
-      },
-      // Dropdown Status Vest & Status Lanyard (W2:X)
-      {
-        setDataValidation: {
-          range: {
-            sheetId: sid,
-            startRowIndex: 1,
-            endRowIndex: maxRow,
-            startColumnIndex: 22,
-            endColumnIndex: 24,
-          },
-          rule: {
-            condition: {
-              type: 'ONE_OF_LIST',
-              values: [
-                { userEnteredValue: 'WAITING' },
-                { userEnteredValue: 'PROSES' },
-                { userEnteredValue: 'CLEAR' },
-              ],
-            },
-            showCustomUi: true,
-            strict: false,
-          },
-        },
-      },
-      // Dropdown Keterangan Bayar (Y2:Y)
-      {
-        setDataValidation: {
-          range: {
-            sheetId: sid,
-            startRowIndex: 1,
-            endRowIndex: maxRow,
-            startColumnIndex: 24,
-            endColumnIndex: 25,
-          },
-          rule: {
-            condition: {
-              type: 'ONE_OF_LIST',
-              values: [
-                { userEnteredValue: 'BELUM BAYAR (DP)' },
-                { userEnteredValue: 'DP' },
-                { userEnteredValue: 'BELUM BAYAR (LUNAS)' },
-                { userEnteredValue: 'LUNAS' },
-              ],
-            },
-            showCustomUi: true,
-            strict: false,
-          },
-        },
-      },
-    ];
-
-    if (ordersInfo.conditionalFormatsCount === 0) {
-      const statusRange = {
-        sheetId: sid,
-        startRowIndex: 1,
-        endRowIndex: maxRow,
-        startColumnIndex: 22,
-        endColumnIndex: 25,
-      };
-      const addRule = (
-        type: 'TEXT_EQ' | 'TEXT_CONTAINS',
-        value: string,
-        bg: { red: number; green: number; blue: number },
-        fg: { red: number; green: number; blue: number },
-        index: number
-      ) => ({
-        addConditionalFormatRule: {
-          index,
-          rule: {
-            ranges: [statusRange],
-            booleanRule: {
-              condition: {
-                type,
-                values: [{ userEnteredValue: value }],
-              },
-              format: {
-                backgroundColor: bg,
-                textFormat: { foregroundColor: fg, bold: true },
-              },
-            },
+            title: DASHBOARD_TAB_NAME,
+            gridProperties: { rowCount: 40, columnCount: 8, hideGridlines: true },
           },
         },
       });
-
-      const greenBg = { red: 0.718, green: 0.882, blue: 0.804 };
-      const greenFg = { red: 0.059, green: 0.325, blue: 0.184 };
-      const blueBg = { red: 0.812, green: 0.886, blue: 0.953 };
-      const blueFg = { red: 0.067, green: 0.255, blue: 0.451 };
-      const yellowBg = { red: 1, green: 0.949, blue: 0.8 };
-      const yellowFg = { red: 0.498, green: 0.376, blue: 0 };
-      const redBg = { red: 0.957, green: 0.8, blue: 0.8 };
-      const redFg = { red: 0.561, green: 0.075, blue: 0.075 };
-
-      formatRequests.push(
-        addRule('TEXT_EQ', 'CLEAR', greenBg, greenFg, 0),
-        addRule('TEXT_EQ', 'LUNAS', greenBg, greenFg, 1),
-        addRule('TEXT_EQ', 'PROSES', blueBg, blueFg, 2),
-        addRule('TEXT_EQ', 'DP', blueBg, blueFg, 3),
-        addRule('TEXT_EQ', 'WAITING', yellowBg, yellowFg, 4),
-        addRule('TEXT_CONTAINS', 'BELUM BAYAR', redBg, redFg, 5)
-      );
     }
+  }
 
-    const fmtRes = await fetch(
+  if (structuralRequests.length > 0) {
+    const structRes = await fetch(
       `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
       {
         method: 'POST',
@@ -456,15 +282,41 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ requests: formatRequests }),
+        body: JSON.stringify({ requests: structuralRequests }),
         cache: 'no-store',
       }
     );
-    if (!fmtRes.ok) {
-      const errText = await fmtRes.text();
-      console.error(`Gagal menerapkan formatting Google Sheets (${fmtRes.status}):`, errText);
+    if (!structRes.ok) {
+      const errText = await structRes.text();
+      throw new Error(`Gagal menyiapkan tab Master Google Sheets (${structRes.status}): ${errText}`);
     }
+    meta = await fetchMeta();
   }
+
+  ordersTab = (meta.sheets ?? []).find((s) => s.properties?.title === ORDERS_TAB_NAME);
+  dashboardTab = (meta.sheets ?? []).find((s) => s.properties?.title === DASHBOARD_TAB_NAME);
+  pricingTab = (meta.sheets ?? []).find((s) => s.properties?.title === PRICING_TAB_NAME);
+
+  const ordersId = ordersTab?.properties?.sheetId;
+  const dashId = dashboardTab?.properties?.sheetId;
+  const pricingId = pricingTab?.properties?.sheetId;
+  if (typeof ordersId !== 'number' || typeof dashId !== 'number' || typeof pricingId !== 'number') {
+    throw new Error('Gagal mendapatkan sheetId tab Master Google Sheets.');
+  }
+
+  // Ensure Orders header row (A1:Y1) matches 25-column schema
+  await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Y1`)}?valueInputOption=RAW`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ values: [ORDERS_HEADERS] }),
+      cache: 'no-store',
+    }
+  );
 
   // Ensure Pengaturan Harga seed rows exist
   const priceCheckRes = await fetch(
@@ -477,7 +329,6 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
   const priceCheck = priceCheckRes.ok
     ? ((await priceCheckRes.json()) as { values?: string[][] })
     : { values: [] };
-
   if (!priceCheck.values || priceCheck.values.length < 2) {
     await fetch(
       `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${PRICING_TAB_NAME}'!A1:C5`)}?valueInputOption=RAW`,
@@ -491,6 +342,1079 @@ export async function ensureMasterSheets(accessToken: string): Promise<void> {
         cache: 'no-store',
       }
     );
+  }
+
+  const maxRow = Math.max(ordersTab?.properties?.gridProperties?.rowCount ?? 1000, 1000);
+  const maxCol = ORDERS_HEADERS.length;
+  const styleRowEnd = Math.min(maxRow, 200);
+
+  const requests: Array<Record<string, unknown>> = [
+    // Spreadsheet timezone -> Asia/Jakarta
+    {
+      updateSpreadsheetProperties: {
+        properties: { timeZone: 'Asia/Jakarta' },
+        fields: 'timeZone',
+      },
+    },
+    // Tab ordering, colors, frozen panes, gridlines
+    {
+      updateSheetProperties: {
+        properties: {
+          sheetId: ordersId,
+          index: 0,
+          tabColor: rgb('#7A0C18'),
+          gridProperties: {
+            columnCount: maxCol,
+            frozenRowCount: 1,
+            frozenColumnCount: 2,
+          },
+        },
+        fields:
+          'index,tabColor,gridProperties.columnCount,gridProperties.frozenRowCount,gridProperties.frozenColumnCount',
+      },
+    },
+    {
+      updateSheetProperties: {
+        properties: {
+          sheetId: dashId,
+          index: 1,
+          tabColor: rgb('#F0C441'),
+          gridProperties: {
+            hideGridlines: true,
+            rowCount: Math.max(dashboardTab?.properties?.gridProperties?.rowCount ?? 40, 40),
+            columnCount: Math.max(dashboardTab?.properties?.gridProperties?.columnCount ?? 8, 8),
+          },
+        },
+        fields:
+          'index,tabColor,gridProperties.hideGridlines,gridProperties.rowCount,gridProperties.columnCount',
+      },
+    },
+    {
+      updateSheetProperties: {
+        properties: {
+          sheetId: pricingId,
+          index: 2,
+          tabColor: rgb('#1E293B'),
+          gridProperties: {
+            frozenRowCount: 1,
+            columnCount: Math.max(pricingTab?.properties?.gridProperties?.columnCount ?? 6, 3),
+          },
+        },
+        fields: 'index,tabColor,gridProperties.frozenRowCount,gridProperties.columnCount',
+      },
+    },
+    // Basic filter across Orders A1:Z{maxRow}
+    {
+      setBasicFilter: {
+        filter: {
+          range: {
+            sheetId: ordersId,
+            startRowIndex: 0,
+            endRowIndex: maxRow,
+            startColumnIndex: 0,
+            endColumnIndex: ORDERS_HEADERS.length,
+          },
+        },
+      },
+    },
+  ];
+
+  // Clear old conditional formats on Orders (descending index)
+  const oldCondCount = ordersTab?.conditionalFormats?.length ?? 0;
+  for (let i = oldCondCount - 1; i >= 0; i -= 1) {
+    requests.push({
+      deleteConditionalFormatRule: {
+        sheetId: ordersId,
+        index: i,
+      },
+    });
+  }
+
+  // Clear old banded ranges on Orders
+  for (const br of ordersTab?.bandedRanges ?? []) {
+    requests.push({
+      deleteBanding: { bandedRangeId: br.bandedRangeId },
+    });
+  }
+
+  // Alternating banding on Orders data rows A2:Z{maxRow}
+  requests.push({
+    addBanding: {
+      bandedRange: {
+        range: {
+          sheetId: ordersId,
+          startRowIndex: 1,
+          endRowIndex: maxRow,
+          startColumnIndex: 0,
+          endColumnIndex: ORDERS_HEADERS.length,
+        },
+        rowProperties: {
+          firstBandColor: rgb('#FFFFFF'),
+          secondBandColor: rgb('#FAF8F4'),
+        },
+      },
+    },
+  });
+
+  // Orders column pixel widths
+  ORDERS_COLUMN_WIDTHS.forEach((pixelSize, colIdx) => {
+    requests.push({
+      updateDimensionProperties: {
+        range: {
+          sheetId: ordersId,
+          dimension: 'COLUMNS',
+          startIndex: colIdx,
+          endIndex: colIdx + 1,
+        },
+        properties: { pixelSize },
+        fields: 'pixelSize',
+      },
+    });
+  });
+
+  // Orders row heights (Row 1 = 46px, Rows 2..200 = 38px)
+  requests.push(
+    {
+      updateDimensionProperties: {
+        range: { sheetId: ordersId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        properties: { pixelSize: 46 },
+        fields: 'pixelSize',
+      },
+    },
+    {
+      updateDimensionProperties: {
+        range: { sheetId: ordersId, dimension: 'ROWS', startIndex: 1, endIndex: styleRowEnd },
+        properties: { pixelSize: 38 },
+        fields: 'pixelSize',
+      },
+    }
+  );
+
+  // Orders Header semantic group styles
+  const headerGroups = [
+    { start: 0, end: 6, bg: '#151417', fg: '#FFFFFF' },   // A:F Pemesan & Kelompok
+    { start: 6, end: 10, bg: '#7A0C18', fg: '#FFFFFF' },  // G:J Produk & Jumbo
+    { start: 10, end: 18, bg: '#1E293B', fg: '#FFFFFF' }, // K:R File Desain & Drive
+    { start: 18, end: 21, bg: '#14532D', fg: '#FFFFFF' }, // S:U Keuangan
+    { start: 21, end: 25, bg: '#5C0B15', fg: '#F0C441' }, // V:Y Status & Catatan
+  ];
+  for (const grp of headerGroups) {
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId: ordersId,
+          startRowIndex: 0,
+          endRowIndex: 1,
+          startColumnIndex: grp.start,
+          endColumnIndex: grp.end,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: rgb(grp.bg),
+            textFormat: {
+              fontFamily: 'Roboto',
+              fontSize: 10,
+              bold: true,
+              foregroundColor: rgb(grp.fg),
+            },
+            horizontalAlignment: 'CENTER',
+            verticalAlignment: 'MIDDLE',
+            wrapStrategy: 'WRAP',
+            padding: { top: 4, bottom: 4, left: 6, right: 6 },
+            borders: {
+              bottom: solidBorder('#F0C441', 'SOLID_MEDIUM'),
+              right: solidBorder('#2D2A32', 'SOLID'),
+            },
+          },
+        },
+        fields:
+          'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy,padding,borders)',
+      },
+    });
+  }
+
+  // Base format for Orders data rows A2:Z{maxRow}
+  requests.push({
+    repeatCell: {
+      range: {
+        sheetId: ordersId,
+        startRowIndex: 1,
+        endRowIndex: maxRow,
+        startColumnIndex: 0,
+        endColumnIndex: ORDERS_HEADERS.length,
+      },
+      cell: {
+        userEnteredFormat: {
+          textFormat: {
+            fontFamily: 'Roboto',
+            fontSize: 10,
+            foregroundColor: rgb('#1F2937'),
+          },
+          verticalAlignment: 'MIDDLE',
+          padding: { top: 3, bottom: 3, left: 6, right: 6 },
+        },
+      },
+      fields: 'userEnteredFormat(textFormat,verticalAlignment,padding)',
+    },
+  });
+
+  // Subtle hairline borders across Orders A2:Z200
+  requests.push({
+    updateBorders: {
+      range: {
+        sheetId: ordersId,
+        startRowIndex: 1,
+        endRowIndex: styleRowEnd,
+        startColumnIndex: 0,
+        endColumnIndex: ORDERS_HEADERS.length,
+      },
+      top: solidBorder('#E5E0D8'),
+      bottom: solidBorder('#E5E0D8'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+      innerHorizontal: solidBorder('#E5E0D8'),
+      innerVertical: solidBorder('#EAE6DF'),
+    },
+  });
+
+  const colStyle = (
+    startCol: number,
+    endCol: number,
+    format: Record<string, unknown>,
+    fields: string
+  ) => ({
+    repeatCell: {
+      range: {
+        sheetId: ordersId,
+        startRowIndex: 1,
+        endRowIndex: maxRow,
+        startColumnIndex: startCol,
+        endColumnIndex: endCol,
+      },
+      cell: { userEnteredFormat: format },
+      fields,
+    },
+  });
+
+  requests.push(
+    // A: Timestamp
+    colStyle(
+      0,
+      1,
+      {
+        horizontalAlignment: 'CENTER',
+        wrapStrategy: 'CLIP',
+        numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, foregroundColor: rgb('#4B5563') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,numberFormat,textFormat)'
+    ),
+    // B: No. Invoice
+    colStyle(
+      1,
+      2,
+      {
+        horizontalAlignment: 'CENTER',
+        wrapStrategy: 'CLIP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#7A0C18') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // C: Email Address
+    colStyle(
+      2,
+      3,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'CLIP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, foregroundColor: rgb('#374151') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // D: Nama Lengkap Pemesan
+    colStyle(
+      3,
+      4,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'CLIP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // E: Nomor WhatsApp
+    colStyle(
+      4,
+      5,
+      {
+        horizontalAlignment: 'CENTER',
+        wrapStrategy: 'CLIP',
+        numberFormat: { type: 'TEXT' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,numberFormat,textFormat)'
+    ),
+    // F: Nama Kelompok
+    colStyle(
+      5,
+      6,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'WRAP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // G:H Menu Vest & Pilihan Warna Vest
+    colStyle(
+      6,
+      8,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'WRAP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, foregroundColor: rgb('#1F2937') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // I: Total Pcs
+    colStyle(
+      8,
+      9,
+      {
+        horizontalAlignment: 'CENTER',
+        numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)'
+    ),
+    // J: Rincian Jumbo
+    colStyle(
+      9,
+      10,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'WRAP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, foregroundColor: rgb('#374151') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // K:R File Desain & Drive links
+    colStyle(
+      10,
+      18,
+      {
+        horizontalAlignment: 'CENTER',
+        wrapStrategy: 'CLIP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, bold: true, foregroundColor: rgb('#1D4ED8') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // S: Total Harga
+    colStyle(
+      18,
+      19,
+      {
+        horizontalAlignment: 'RIGHT',
+        numberFormat: { type: 'CURRENCY', pattern: '"Rp "#,##0' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)'
+    ),
+    // T: Nominal Bayar (+Kode Unik)
+    colStyle(
+      19,
+      20,
+      {
+        horizontalAlignment: 'RIGHT',
+        numberFormat: { type: 'CURRENCY', pattern: '"Rp "#,##0' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#1E3A8A') },
+      },
+      'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)'
+    ),
+    // U: Sisa Tagihan
+    colStyle(
+      20,
+      21,
+      {
+        horizontalAlignment: 'RIGHT',
+        numberFormat: { type: 'CURRENCY', pattern: '"Rp "#,##0' },
+        textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#111827') },
+      },
+      'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)'
+    ),
+    // V:X Status columns
+    colStyle(
+      21,
+      24,
+      {
+        horizontalAlignment: 'CENTER',
+        wrapStrategy: 'CLIP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, bold: true },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    ),
+    // Y: Catatan Admin
+    colStyle(
+      24,
+      25,
+      {
+        horizontalAlignment: 'LEFT',
+        wrapStrategy: 'WRAP',
+        textFormat: { fontFamily: 'Roboto', fontSize: 9, italic: true, foregroundColor: rgb('#4B5563') },
+      },
+      'userEnteredFormat(horizontalAlignment,wrapStrategy,textFormat)'
+    )
+  );
+
+  // Dropdown validations on Orders V:W & X
+  requests.push(
+    {
+      setDataValidation: {
+        range: {
+          sheetId: ordersId,
+          startRowIndex: 1,
+          endRowIndex: maxRow,
+          startColumnIndex: 21,
+          endColumnIndex: 23,
+        },
+        rule: {
+          condition: {
+            type: 'ONE_OF_LIST',
+            values: [
+              { userEnteredValue: 'WAITING' },
+              { userEnteredValue: 'PROSES' },
+              { userEnteredValue: 'CLEAR' },
+            ],
+          },
+          showCustomUi: true,
+          strict: false,
+        },
+      },
+    },
+    {
+      setDataValidation: {
+        range: {
+          sheetId: ordersId,
+          startRowIndex: 1,
+          endRowIndex: maxRow,
+          startColumnIndex: 23,
+          endColumnIndex: 24,
+        },
+        rule: {
+          condition: {
+            type: 'ONE_OF_LIST',
+            values: [
+              { userEnteredValue: 'BELUM BAYAR (DP)' },
+              { userEnteredValue: 'DP' },
+              { userEnteredValue: 'BELUM BAYAR (LUNAS)' },
+              { userEnteredValue: 'LUNAS' },
+            ],
+          },
+          showCustomUi: true,
+          strict: false,
+        },
+      },
+    }
+  );
+
+  // Conditional formats on V2:X{maxRow} and U2:U{maxRow}
+  const statusRange = {
+    sheetId: ordersId,
+    startRowIndex: 1,
+    endRowIndex: maxRow,
+    startColumnIndex: 21,
+    endColumnIndex: 24,
+  };
+  const sisaRange = {
+    sheetId: ordersId,
+    startRowIndex: 1,
+    endRowIndex: maxRow,
+    startColumnIndex: 20,
+    endColumnIndex: 21,
+  };
+  const addTextRule = (
+    type: 'TEXT_EQ' | 'TEXT_CONTAINS',
+    value: string,
+    bgHex: string,
+    fgHex: string,
+    index: number
+  ) => ({
+    addConditionalFormatRule: {
+      index,
+      rule: {
+        ranges: [statusRange],
+        booleanRule: {
+          condition: { type, values: [{ userEnteredValue: value }] },
+          format: {
+            backgroundColor: rgb(bgHex),
+            textFormat: { foregroundColor: rgb(fgHex), bold: true },
+          },
+        },
+      },
+    },
+  });
+
+  requests.push(
+    addTextRule('TEXT_EQ', 'CLEAR', '#D1FAE5', '#065F46', 0),
+    addTextRule('TEXT_EQ', 'LUNAS', '#D1FAE5', '#065F46', 1),
+    addTextRule('TEXT_EQ', 'PROSES', '#DBEAFE', '#1E40AF', 2),
+    addTextRule('TEXT_EQ', 'DP', '#DBEAFE', '#1E40AF', 3),
+    addTextRule('TEXT_EQ', 'WAITING', '#FEF3C7', '#92400E', 4),
+    addTextRule('TEXT_CONTAINS', 'BELUM BAYAR', '#FEE2E2', '#991B1B', 5),
+    {
+      addConditionalFormatRule: {
+        index: 6,
+        rule: {
+          ranges: [sisaRange],
+          booleanRule: {
+            condition: { type: 'NUMBER_GREATER', values: [{ userEnteredValue: '0' }] },
+            format: {
+              textFormat: { foregroundColor: rgb('#991B1B'), bold: true },
+            },
+          },
+        },
+      },
+    },
+    {
+      addConditionalFormatRule: {
+        index: 7,
+        rule: {
+          ranges: [sisaRange],
+          booleanRule: {
+            condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: '=AND($B2<>"";$U2=0)' }] },
+            format: {
+              textFormat: { foregroundColor: rgb('#065F46'), bold: true },
+            },
+          },
+        },
+      },
+    }
+  );
+
+  // ==================== DASHBOARD TAB ====================
+  const dashColWidths = [30, 210, 210, 210, 210, 140];
+  dashColWidths.forEach((pixelSize, colIdx) => {
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId: dashId, dimension: 'COLUMNS', startIndex: colIdx, endIndex: colIdx + 1 },
+        properties: { pixelSize },
+        fields: 'pixelSize',
+      },
+    });
+  });
+
+  const dashRowHeights = [
+    { start: 0, end: 1, px: 18 },
+    { start: 1, end: 3, px: 28 },
+    { start: 3, end: 4, px: 16 },
+    { start: 4, end: 5, px: 30 },
+    { start: 5, end: 6, px: 48 },
+    { start: 6, end: 8, px: 16 },
+    { start: 8, end: 9, px: 36 },
+    { start: 9, end: 13, px: 34 },
+  ];
+  for (const rh of dashRowHeights) {
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId: dashId, dimension: 'ROWS', startIndex: rh.start, endIndex: rh.end },
+        properties: { pixelSize: rh.px },
+        fields: 'pixelSize',
+      },
+    });
+  }
+
+  // Idempotent unmerge + merge for banner B2:F3 and KPI card 4 (E5:F5, E6:F6)
+  requests.push(
+    {
+      unmergeCells: {
+        range: { sheetId: dashId, startRowIndex: 1, endRowIndex: 7, startColumnIndex: 1, endColumnIndex: 6 },
+      },
+    },
+    {
+      mergeCells: {
+        range: { sheetId: dashId, startRowIndex: 1, endRowIndex: 3, startColumnIndex: 1, endColumnIndex: 6 },
+        mergeType: 'MERGE_ALL',
+      },
+    },
+    {
+      mergeCells: {
+        range: { sheetId: dashId, startRowIndex: 4, endRowIndex: 5, startColumnIndex: 4, endColumnIndex: 6 },
+        mergeType: 'MERGE_ALL',
+      },
+    },
+    {
+      mergeCells: {
+        range: { sheetId: dashId, startRowIndex: 5, endRowIndex: 6, startColumnIndex: 4, endColumnIndex: 6 },
+        mergeType: 'MERGE_ALL',
+      },
+    }
+  );
+
+  // Dashboard cells helper
+  const textCell = (
+    value: string,
+    fmt: Record<string, unknown>
+  ) => ({
+    userEnteredValue: { stringValue: value },
+    userEnteredFormat: fmt,
+  });
+  const formulaCell = (
+    formula: string,
+    fmt: Record<string, unknown>
+  ) => ({
+    userEnteredValue: { formulaValue: formula },
+    userEnteredFormat: fmt,
+  });
+
+  const kpiLabelFmt = (bgHex: string) => ({
+    backgroundColor: rgb(bgHex),
+    textFormat: { fontFamily: 'Roboto', fontSize: 9, bold: true, foregroundColor: rgb('#F0C441') },
+    horizontalAlignment: 'CENTER',
+    verticalAlignment: 'MIDDLE',
+    borders: {
+      top: solidBorder('#E5E0D8'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+      bottom: solidBorder('#F0C441', 'SOLID_MEDIUM'),
+    },
+  });
+  const kpiValFmt = (pattern: string, fgHex: string) => ({
+    backgroundColor: rgb('#FAF8F4'),
+    numberFormat: { type: pattern.includes('Rp') ? 'CURRENCY' : 'NUMBER', pattern },
+    textFormat: { fontFamily: 'Roboto', fontSize: 16, bold: true, foregroundColor: rgb(fgHex) },
+    horizontalAlignment: 'CENTER',
+    verticalAlignment: 'MIDDLE',
+    borders: {
+      top: solidBorder('#E5E0D8'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+      bottom: solidBorder('#D6CFC2', 'SOLID_MEDIUM'),
+    },
+  });
+  const tblHdrFmt = (bgHex: string, align: 'LEFT' | 'CENTER' = 'CENTER') => ({
+    backgroundColor: rgb(bgHex),
+    textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#FFFFFF') },
+    horizontalAlignment: align,
+    verticalAlignment: 'MIDDLE',
+    padding: { left: 10, right: 10 },
+    borders: {
+      top: solidBorder(bgHex),
+      bottom: solidBorder('#F0C441', 'SOLID_MEDIUM'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+    },
+  });
+  const badgeLabelFmt = (bgHex: string, fgHex: string) => ({
+    backgroundColor: rgb(bgHex),
+    textFormat: { fontFamily: 'Roboto', fontSize: 9, bold: true, foregroundColor: rgb(fgHex) },
+    horizontalAlignment: 'LEFT',
+    verticalAlignment: 'MIDDLE',
+    padding: { left: 12, right: 10 },
+    borders: {
+      top: solidBorder('#E5E0D8'),
+      bottom: solidBorder('#E5E0D8'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+    },
+  });
+  const countValFmt = (bgHex = '#FFFFFF') => ({
+    backgroundColor: rgb(bgHex),
+    numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+    textFormat: { fontFamily: 'Roboto', fontSize: 11, bold: true, foregroundColor: rgb('#111827') },
+    horizontalAlignment: 'CENTER',
+    verticalAlignment: 'MIDDLE',
+    borders: {
+      top: solidBorder('#E5E0D8'),
+      bottom: solidBorder('#E5E0D8'),
+      left: solidBorder('#E5E0D8'),
+      right: solidBorder('#E5E0D8'),
+    },
+  });
+
+  // Banner B2:F3
+  requests.push({
+    updateCells: {
+      range: { sheetId: dashId, startRowIndex: 1, endRowIndex: 3, startColumnIndex: 1, endColumnIndex: 6 },
+      rows: [
+        {
+          values: [
+            textCell('ABC SUPPLY — DASHBOARD MASTER ORDER', {
+              backgroundColor: rgb('#151417'),
+              textFormat: { fontFamily: 'Roboto', fontSize: 15, bold: true, foregroundColor: rgb('#F0C441') },
+              horizontalAlignment: 'CENTER',
+              verticalAlignment: 'MIDDLE',
+              borders: {
+                top: solidBorder('#7A0C18', 'SOLID_MEDIUM'),
+                bottom: solidBorder('#F0C441', 'SOLID_MEDIUM'),
+                left: solidBorder('#151417'),
+                right: solidBorder('#151417'),
+              },
+            }),
+          ],
+        },
+      ],
+      fields: 'userEnteredValue,userEnteredFormat',
+    },
+  });
+
+  // KPI cards B5:F6
+  requests.push({
+    updateCells: {
+      range: { sheetId: dashId, startRowIndex: 4, endRowIndex: 6, startColumnIndex: 1, endColumnIndex: 6 },
+      rows: [
+        {
+          values: [
+            textCell('TOTAL KELOMPOK', kpiLabelFmt('#151417')),
+            textCell('TOTAL VEST (PCS)', kpiLabelFmt('#7A0C18')),
+            textCell('TOTAL OMZET', kpiLabelFmt('#14532D')),
+            textCell('SISA TAGIHAN', kpiLabelFmt('#5C0B15')),
+            textCell('', kpiLabelFmt('#5C0B15')),
+          ],
+        },
+        {
+          values: [
+            formulaCell('=COUNTA(Orders!B2:B)', kpiValFmt('#,##0', '#151417')),
+            formulaCell('=SUM(Orders!I2:I)', kpiValFmt('#,##0', '#7A0C18')),
+            formulaCell('=SUM(Orders!S2:S)', kpiValFmt('"Rp "#,##0', '#14532D')),
+            formulaCell('=SUM(Orders!U2:U)', kpiValFmt('"Rp "#,##0', '#991B1B')),
+            textCell('', kpiValFmt('"Rp "#,##0', '#991B1B')),
+          ],
+        },
+      ],
+      fields: 'userEnteredValue,userEnteredFormat',
+    },
+  });
+
+  // Breakdown tables B9:F13 (Row index 8..12)
+  requests.push({
+    updateCells: {
+      range: { sheetId: dashId, startRowIndex: 8, endRowIndex: 13, startColumnIndex: 1, endColumnIndex: 6 },
+      rows: [
+        {
+          values: [
+            textCell('STATUS PEMBAYARAN', tblHdrFmt('#7A0C18', 'LEFT')),
+            textCell('JUMLAH', tblHdrFmt('#7A0C18', 'CENTER')),
+            textCell('STATUS PRODUKSI', tblHdrFmt('#1E293B', 'LEFT')),
+            textCell('VEST', tblHdrFmt('#1E293B', 'CENTER')),
+            textCell('LANYARD', tblHdrFmt('#1E293B', 'CENTER')),
+          ],
+        },
+        {
+          values: [
+            textCell('LUNAS', badgeLabelFmt('#D1FAE5', '#065F46')),
+            formulaCell('=COUNTIF(Orders!X2:X;"LUNAS")', countValFmt('#FFFFFF')),
+            textCell('WAITING', badgeLabelFmt('#FEF3C7', '#92400E')),
+            formulaCell('=COUNTIF(Orders!V2:V;"WAITING")', countValFmt('#FFFFFF')),
+            formulaCell('=COUNTIF(Orders!W2:W;"WAITING")', countValFmt('#FFFFFF')),
+          ],
+        },
+        {
+          values: [
+            textCell('DP', badgeLabelFmt('#DBEAFE', '#1E40AF')),
+            formulaCell('=COUNTIF(Orders!X2:X;"DP")', countValFmt('#FAF8F4')),
+            textCell('PROSES', badgeLabelFmt('#DBEAFE', '#1E40AF')),
+            formulaCell('=COUNTIF(Orders!V2:V;"PROSES")', countValFmt('#FAF8F4')),
+            formulaCell('=COUNTIF(Orders!W2:W;"PROSES")', countValFmt('#FAF8F4')),
+          ],
+        },
+        {
+          values: [
+            textCell('BELUM BAYAR (DP)', badgeLabelFmt('#FEE2E2', '#991B1B')),
+            formulaCell('=COUNTIF(Orders!X2:X;"BELUM BAYAR (DP)")', countValFmt('#FFFFFF')),
+            textCell('CLEAR', badgeLabelFmt('#D1FAE5', '#065F46')),
+            formulaCell('=COUNTIF(Orders!V2:V;"CLEAR")', countValFmt('#FFFFFF')),
+            formulaCell('=COUNTIF(Orders!W2:W;"CLEAR")', countValFmt('#FFFFFF')),
+          ],
+        },
+        {
+          values: [
+            textCell('BELUM BAYAR (LUNAS)', badgeLabelFmt('#FEE2E2', '#991B1B')),
+            formulaCell('=COUNTIF(Orders!X2:X;"BELUM BAYAR (LUNAS)")', countValFmt('#FAF8F4')),
+            textCell('TOTAL ORDER', {
+              backgroundColor: rgb('#151417'),
+              textFormat: { fontFamily: 'Roboto', fontSize: 9, bold: true, foregroundColor: rgb('#F0C441') },
+              horizontalAlignment: 'LEFT',
+              verticalAlignment: 'MIDDLE',
+              padding: { left: 12, right: 10 },
+              borders: { top: solidBorder('#F0C441'), bottom: solidBorder('#151417'), left: solidBorder('#151417'), right: solidBorder('#151417') },
+            }),
+            formulaCell('=SUM(E10:E12)', {
+              backgroundColor: rgb('#151417'),
+              numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+              textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#FFFFFF') },
+              horizontalAlignment: 'CENTER',
+              verticalAlignment: 'MIDDLE',
+              borders: { top: solidBorder('#F0C441'), bottom: solidBorder('#151417'), left: solidBorder('#2D2A32'), right: solidBorder('#2D2A32') },
+            }),
+            formulaCell('=SUM(F10:F12)', {
+              backgroundColor: rgb('#151417'),
+              numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+              textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#FFFFFF') },
+              horizontalAlignment: 'CENTER',
+              verticalAlignment: 'MIDDLE',
+              borders: { top: solidBorder('#F0C441'), bottom: solidBorder('#151417'), left: solidBorder('#2D2A32'), right: solidBorder('#151417') },
+            }),
+          ],
+        },
+      ],
+      fields: 'userEnteredValue,userEnteredFormat',
+    },
+  });
+
+  // ==================== PENGATURAN HARGA TAB ====================
+  const priceColWidths = [195, 165, 460];
+  priceColWidths.forEach((pixelSize, colIdx) => {
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId: pricingId, dimension: 'COLUMNS', startIndex: colIdx, endIndex: colIdx + 1 },
+        properties: { pixelSize },
+        fields: 'pixelSize',
+      },
+    });
+  });
+  requests.push(
+    {
+      updateDimensionProperties: {
+        range: { sheetId: pricingId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        properties: { pixelSize: 40 },
+        fields: 'pixelSize',
+      },
+    },
+    {
+      updateDimensionProperties: {
+        range: { sheetId: pricingId, dimension: 'ROWS', startIndex: 1, endIndex: 5 },
+        properties: { pixelSize: 34 },
+        fields: 'pixelSize',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: rgb('#7A0C18'),
+            textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#FFFFFF') },
+            horizontalAlignment: 'CENTER',
+            verticalAlignment: 'MIDDLE',
+            borders: { bottom: solidBorder('#F0C441', 'SOLID_MEDIUM') },
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,borders)',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 1, endRowIndex: 5, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: {
+          userEnteredFormat: {
+            textFormat: { fontFamily: 'Roboto', fontSize: 10, foregroundColor: rgb('#1F2937') },
+            verticalAlignment: 'MIDDLE',
+            padding: { left: 8, right: 8 },
+          },
+        },
+        fields: 'userEnteredFormat(textFormat,verticalAlignment,padding)',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 1, endRowIndex: 2, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: { userEnteredFormat: { backgroundColor: rgb('#FFFFFF') } },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: { userEnteredFormat: { backgroundColor: rgb('#FAF8F4') } },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 3, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: { userEnteredFormat: { backgroundColor: rgb('#FFFFFF') } },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 4, endRowIndex: 5, startColumnIndex: 0, endColumnIndex: 3 },
+        cell: { userEnteredFormat: { backgroundColor: rgb('#FAF8F4') } },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 1, endRowIndex: 5, startColumnIndex: 0, endColumnIndex: 1 },
+        cell: {
+          userEnteredFormat: {
+            textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#7A0C18') },
+          },
+        },
+        fields: 'userEnteredFormat.textFormat',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 1, endRowIndex: 4, startColumnIndex: 1, endColumnIndex: 2 },
+        cell: {
+          userEnteredFormat: {
+            horizontalAlignment: 'RIGHT',
+            numberFormat: { type: 'CURRENCY', pattern: '"Rp "#,##0' },
+            textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#14532D') },
+          },
+        },
+        fields: 'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId: pricingId, startRowIndex: 4, endRowIndex: 5, startColumnIndex: 1, endColumnIndex: 2 },
+        cell: {
+          userEnteredFormat: {
+            horizontalAlignment: 'RIGHT',
+            numberFormat: { type: 'NUMBER', pattern: '0' },
+            textFormat: { fontFamily: 'Roboto', fontSize: 10, bold: true, foregroundColor: rgb('#1E3A8A') },
+          },
+        },
+        fields: 'userEnteredFormat(horizontalAlignment,numberFormat,textFormat)',
+      },
+    },
+    {
+      updateBorders: {
+        range: { sheetId: pricingId, startRowIndex: 1, endRowIndex: 5, startColumnIndex: 0, endColumnIndex: 3 },
+        top: solidBorder('#E5E0D8'),
+        bottom: solidBorder('#E5E0D8'),
+        left: solidBorder('#E5E0D8'),
+        right: solidBorder('#E5E0D8'),
+        innerHorizontal: solidBorder('#E5E0D8'),
+        innerVertical: solidBorder('#E5E0D8'),
+      },
+    },
+    {
+      unmergeCells: {
+        range: { sheetId: pricingId, startRowIndex: 6, endRowIndex: 7, startColumnIndex: 0, endColumnIndex: 3 },
+      },
+    },
+    {
+      mergeCells: {
+        range: { sheetId: pricingId, startRowIndex: 6, endRowIndex: 7, startColumnIndex: 0, endColumnIndex: 3 },
+        mergeType: 'MERGE_ALL',
+      },
+    },
+    {
+      updateCells: {
+        range: { sheetId: pricingId, startRowIndex: 6, endRowIndex: 7, startColumnIndex: 0, endColumnIndex: 3 },
+        rows: [
+          {
+            values: [
+              textCell('Catatan: Ubah angka di kolom B untuk memperbarui tarif otomatis di halaman /pembayaran.', {
+                backgroundColor: rgb('#FAF8F4'),
+                textFormat: { fontFamily: 'Roboto', fontSize: 9, italic: true, foregroundColor: rgb('#4B5563') },
+                horizontalAlignment: 'LEFT',
+                verticalAlignment: 'MIDDLE',
+                padding: { left: 10, right: 10, top: 6, bottom: 6 },
+                borders: {
+                  left: solidBorder('#7A0C18', 'SOLID_MEDIUM'),
+                  top: solidBorder('#E5E0D8'),
+                  bottom: solidBorder('#E5E0D8'),
+                  right: solidBorder('#E5E0D8'),
+                },
+              }),
+            ],
+          },
+        ],
+        fields: 'userEnteredValue,userEnteredFormat',
+      },
+    }
+  );
+
+  const fmtRes = await fetch(
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+      cache: 'no-store',
+    }
+  );
+  if (!fmtRes.ok) {
+    const errText = await fmtRes.text();
+    throw new Error(`Gagal menerapkan styling Google Sheets (${fmtRes.status}): ${errText}`);
+  }
+}
+
+export async function ensureMasterSheets(accessToken: string): Promise<void> {
+  const spreadsheetId = process.env.SPREADSHEET_ID?.trim();
+  if (!spreadsheetId) {
+    throw new Error('SPREADSHEET_ID belum diatur.');
+  }
+
+  const [metaRes, ordersCheckRes] = await Promise.all([
+    fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets(properties(sheetId,title,gridProperties),conditionalFormats,bandedRanges)`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    ),
+    fetch(
+      `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A1:Z1`)}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    ),
+  ]);
+
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Gagal membaca metadata Google Sheets (${metaRes.status}): ${errText}`);
+  }
+
+  const meta = (await metaRes.json()) as {
+    sheets?: Array<{
+      properties?: {
+        title?: string;
+        gridProperties?: {
+          columnCount?: number;
+          frozenRowCount?: number;
+          frozenColumnCount?: number;
+        };
+      };
+      conditionalFormats?: unknown[];
+      bandedRanges?: unknown[];
+    }>;
+  };
+
+  const ordersInfo = (meta.sheets ?? []).find((s) => s.properties?.title === ORDERS_TAB_NAME);
+  const hasDashboard = (meta.sheets ?? []).some((s) => s.properties?.title === DASHBOARD_TAB_NAME);
+  const hasPricing = (meta.sheets ?? []).some((s) => s.properties?.title === PRICING_TAB_NAME);
+
+  const ordersCheck = ordersCheckRes.ok
+    ? ((await ordersCheckRes.json()) as { values?: string[][] })
+    : { values: [] };
+  const currentHeader = ordersCheck.values?.[0] ?? [];
+  const headerMatches =
+    currentHeader.length === ORDERS_HEADERS.length &&
+    ORDERS_HEADERS.every((h, idx) => String(currentHeader[idx] ?? '').trim() === h);
+
+  const needsStyling =
+    !ordersInfo ||
+    !hasDashboard ||
+    !hasPricing ||
+    !headerMatches ||
+    (ordersInfo.properties?.gridProperties?.columnCount ?? 0) !== ORDERS_HEADERS.length ||
+    (ordersInfo.properties?.gridProperties?.frozenRowCount ?? 0) < 1 ||
+    (ordersInfo.properties?.gridProperties?.frozenColumnCount ?? 0) < 2 ||
+    (ordersInfo.conditionalFormats?.length ?? 0) < 6 ||
+    (ordersInfo.bandedRanges?.length ?? 0) === 0;
+
+  if (needsStyling) {
+    await applyMasterSheetsStyling(accessToken, spreadsheetId);
   }
 }
 
@@ -560,7 +1484,7 @@ export async function appendOrderRowToSheets(rowValues: Array<string | number>):
   if (!spreadsheetId) throw new Error('SPREADSHEET_ID belum diatur.');
 
   const res = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A:Z`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A:Y`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
       method: 'POST',
       headers: {
@@ -622,7 +1546,7 @@ export async function fetchOrdersFromSheets(): Promise<OrderInvoiceRecord[]> {
   if (!spreadsheetId) throw new Error('SPREADSHEET_ID belum diatur.');
 
   const res = await fetch(
-    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A2:Z1000`)}?valueRenderOption=UNFORMATTED_VALUE`,
+    `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(`'${ORDERS_TAB_NAME}'!A2:Y1000`)}?valueRenderOption=UNFORMATTED_VALUE`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -658,12 +1582,12 @@ export async function fetchOrdersFromSheets(): Promise<OrderInvoiceRecord[]> {
         menuLabel: String(row[6] ?? '').trim(),
         colorDisplay: String(row[7] ?? '').trim(),
         totalPcs: parseSheetNumber(row[8]),
-        sizeSummary: String(row[9] ?? '').trim(),
-        jumboSummary: String(row[10] ?? '').trim(),
-        grandTotal: parseSheetNumber(row[19]),
-        payableWithUniqueCode: parseSheetNumber(row[20]),
-        remainingBalance: parseSheetNumber(row[21]),
-        paymentStatus: String(row[24] ?? '').trim(),
+        sizeSummary: '-',
+        jumboSummary: String(row[9] ?? '').trim(),
+        grandTotal: parseSheetNumber(row[18]),
+        payableWithUniqueCode: parseSheetNumber(row[19]),
+        remainingBalance: parseSheetNumber(row[20]),
+        paymentStatus: String(row[23] ?? '').trim(),
       });
     } else {
       // Legacy 17-column schema fallback (keeps initial test row readable)
