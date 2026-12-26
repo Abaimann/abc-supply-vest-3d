@@ -196,64 +196,146 @@ export default function InvoicePrintPreview({
           </div>
         </section>
 
-        {/* Fixed-Column Itemized Table */}
+        {/* Responsive Itemized Section: Stacked Cards on Mobile, Symmetrical Table on Desktop/Print */}
         <section className="mt-6 overflow-hidden rounded-lg border border-[#151417]">
-          <table className="w-full table-fixed border-collapse text-left text-xs">
-            <thead>
-              <tr className="bg-[#151417] text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0c441]">
-                <th className="w-[48%] px-4 py-3">Deskripsi Item</th>
-                <th className="w-[14%] px-3 py-3 text-center">Qty</th>
-                <th className="w-[19%] px-3 py-3 text-right">Harga Satuan</th>
-                <th className="w-[19%] px-4 py-3 text-right">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e2ddd3] text-[#151417]">
-              <tr>
-                <td className="px-4 py-3.5 align-top">
-                  <p className="font-rebel text-sm font-bold text-[#151417]">
-                    {order.menuLabel || 'Bundle Lanyard & Vest'}
+          {/* Mobile Stacked Card Layout */}
+          <div className="block sm:hidden print:hidden">
+            <div className="bg-[#151417] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0c441]">
+              Rincian Item Pesanan
+            </div>
+            <div className="bg-white p-4">
+              <p className="font-rebel text-sm font-bold leading-snug text-[#151417]">
+                {order.menuLabel || 'Bundle Lanyard & Vest'}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[#5c554c]">
+                Warna Vest:{' '}
+                <strong className="text-[#151417]">
+                  {order.colorDisplay || '-'}
+                </strong>
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#ece7de] pt-2.5 text-[11px]">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                    Qty
                   </p>
-                  <p className="mt-1 text-[11px] text-[#5c554c]">
-                    Warna Vest:{' '}
-                    <strong className="text-[#151417]">
-                      {order.colorDisplay || '-'}
-                    </strong>
+                  <p className="mt-0.5 font-semibold tabular-nums text-[#151417]">
+                    {order.totalPcs} pcs
                   </p>
-                </td>
-                <td className="px-3 py-3.5 text-center align-top font-semibold tabular-nums">
-                  {order.totalPcs} pcs
-                </td>
-                <td className="px-3 py-3.5 text-right align-top tabular-nums">
-                  {formatIDR(unitPrice)}
-                </td>
-                <td className="px-4 py-3.5 text-right align-top font-bold tabular-nums">
-                  {formatIDR(baseSubtotal > 0 ? baseSubtotal : order.grandTotal)}
-                </td>
-              </tr>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                    Harga Satuan
+                  </p>
+                  <p className="mt-0.5 whitespace-nowrap tabular-nums text-[#151417]">
+                    {formatIDR(unitPrice)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                    Subtotal
+                  </p>
+                  <p className="mt-0.5 whitespace-nowrap font-bold tabular-nums text-[#151417]">
+                    {formatIDR(baseSubtotal > 0 ? baseSubtotal : order.grandTotal)}
+                  </p>
+                </div>
+              </div>
+            </div>
 
-              {hasJumbo && (
-                <tr className="bg-[#faf8f4]">
-                  <td className="px-4 py-3 align-top">
-                    <p className="font-semibold text-[#151417]">
-                      Tambahan Ukuran Jumbo (XXXL+)
+            {hasJumbo && (
+              <div className="border-t border-[#e2ddd3] bg-[#faf8f4] p-4">
+                <p className="text-xs font-bold leading-snug text-[#151417]">
+                  Tambahan Ukuran Jumbo (XXXL+)
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#5c554c]">
+                  {order.jumboSummary}
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#e6e1d7] pt-2.5 text-[11px]">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                      Qty
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#5c554c]">
-                      {order.jumboSummary}
+                    <p className="mt-0.5 font-semibold tabular-nums text-[#3b3732]">
+                      {jumboQty > 0 ? `${jumboQty} pcs` : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                      Tarif
+                    </p>
+                    <p className="mt-0.5 text-[#5c554c]">Sesuai tingkat</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#726b61]">
+                      Subtotal
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap font-bold tabular-nums text-[#151417]">
+                      {formatIDR(jumboSubtotal)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop & Print Fixed-Column Table */}
+          <div className="hidden sm:block print:block">
+            <table className="w-full table-fixed border-collapse text-left text-xs">
+              <thead>
+                <tr className="bg-[#151417] text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0c441]">
+                  <th className="w-[48%] px-4 py-3">Deskripsi Item</th>
+                  <th className="w-[14%] px-3 py-3 text-center">Qty</th>
+                  <th className="w-[19%] px-3 py-3 text-right">Harga Satuan</th>
+                  <th className="w-[19%] px-4 py-3 text-right">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e2ddd3] text-[#151417]">
+                <tr>
+                  <td className="px-4 py-3.5 align-top">
+                    <p className="font-rebel text-sm font-bold text-[#151417]">
+                      {order.menuLabel || 'Bundle Lanyard & Vest'}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#5c554c]">
+                      Warna Vest:{' '}
+                      <strong className="text-[#151417]">
+                        {order.colorDisplay || '-'}
+                      </strong>
                     </p>
                   </td>
-                  <td className="px-3 py-3 text-center align-top font-semibold tabular-nums text-[#3b3732]">
-                    {jumboQty > 0 ? `${jumboQty} pcs` : '—'}
+                  <td className="px-3 py-3.5 text-center align-top font-semibold tabular-nums">
+                    {order.totalPcs} pcs
                   </td>
-                  <td className="px-3 py-3 text-right align-top text-[#5c554c]">
-                    Sesuai tingkat
+                  <td className="px-3 py-3.5 text-right align-top tabular-nums">
+                    {formatIDR(unitPrice)}
                   </td>
-                  <td className="px-4 py-3 text-right align-top font-bold tabular-nums">
-                    {formatIDR(jumboSubtotal)}
+                  <td className="px-4 py-3.5 text-right align-top font-bold tabular-nums">
+                    {formatIDR(baseSubtotal > 0 ? baseSubtotal : order.grandTotal)}
                   </td>
                 </tr>
-              )}
-            </tbody>
-          </table>
+
+                {hasJumbo && (
+                  <tr className="bg-[#faf8f4]">
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-semibold text-[#151417]">
+                        Tambahan Ukuran Jumbo (XXXL+)
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#5c554c]">
+                        {order.jumboSummary}
+                      </p>
+                    </td>
+                    <td className="px-3 py-3 text-center align-top font-semibold tabular-nums text-[#3b3732]">
+                      {jumboQty > 0 ? `${jumboQty} pcs` : '—'}
+                    </td>
+                    <td className="px-3 py-3 text-right align-top text-[#5c554c]">
+                      Sesuai tingkat
+                    </td>
+                    <td className="px-4 py-3 text-right align-top font-bold tabular-nums">
+                      {formatIDR(jumboSubtotal)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         {/* Symmetrical 50/50 Stamp & Financial Summary */}

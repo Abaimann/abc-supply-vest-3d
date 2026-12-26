@@ -4,15 +4,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   Loader2,
-  Printer,
+  MessageCircle,
   RefreshCw,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import type { OrderInvoiceRecord } from '@/lib/google';
-import { DEFAULT_PRICING_CONFIG, formatIDR, PricingConfig } from '@/lib/pricing';
+import {
+  buildWhatsAppUrl,
+  DEFAULT_PRICING_CONFIG,
+  formatIDR,
+  normalizeIndoPhone,
+  PricingConfig,
+} from '@/lib/pricing';
 import InvoicePrintPreview, {
   InvoiceStatus,
   PaymentStage,
@@ -30,6 +37,7 @@ export default function CetakInvoiceClient() {
   const [status, setStatus] = useState<InvoiceStatus>('DP');
   const [pendingDelete, setPendingDelete] = useState<OrderInvoiceRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [notice, setNotice] = useState('');
 
   const loadOrders = useCallback(async () => {
@@ -81,6 +89,89 @@ export default function CetakInvoiceClient() {
   const handleStageSelect = (stage: PaymentStage) => {
     setPaymentStage(stage);
     setStatus(stage === 1 ? 'DP' : 'LUNAS');
+  };
+
+  const customerWaUrl = useMemo(() => {
+    if (!selectedOrder) return null;
+    const digits = normalizeIndoPhone(selectedOrder.customerWa);
+    if (!digits || digits.length < 9) return null;
+
+    const dpBase = Math.round(selectedOrder.grandTotal * (pricing.dpPercent / 100));
+    const pelunasanBase = Math.max(0, selectedOrder.grandTotal - dpBase);
+    const stageText =
+      status === 'DP'
+        ? `Pembayaran ke-${paymentStage} (DP ${pricing.dpPercent}%)`
+        : paymentStage === 2
+          ? 'Pembayaran ke-2 (Pelunasan / Lunas)'
+          : 'Pembayaran ke-1 (Lunas 100%)';
+
+    const lines = [
+      `Halo Kak ${selectedOrder.customerName || 'Pemesan'},`,
+      `Berikut kami kirimkan invoice resmi ABC Supply untuk pesanan kelompok *${selectedOrder.groupName || '-'}*:`,
+      '',
+      `No. Invoice : ${selectedOrder.invoiceNo || '-'}`,
+      `Paket       : ${selectedOrder.menuLabel || '-'} (${selectedOrder.totalPcs} pcs)`,
+      `Status      : ${status} - ${stageText}`,
+      `Total Harga : ${formatIDR(selectedOrder.grandTotal)}`,
+      status === 'DP'
+        ? `DP Diterima : ${formatIDR(dpBase)}\nSisa Tagihan: ${formatIDR(pelunasanBase)}`
+        : paymentStage === 2
+          ? `DP ke-1     : ${formatIDR(dpBase)}\nPelunasan   : ${formatIDR(pelunasanBase)}\nSisa Tagihan: Rp 0 (LUNAS)`
+          : `Dibayar     : ${formatIDR(selectedOrder.grandTotal)}\nSisa Tagihan: Rp 0 (LUNAS)`,
+      '',
+      'File PDF invoice kami lampirkan bersama pesan ini. Terima kasih!',
+    ];
+    return buildWhatsAppUrl(selectedOrder.customerWa, lines.join('\n'));
+  }, [selectedOrder, pricing, status, paymentStage]);
+
+  const handleDownloadPdf = async () => {
+    if (!selectedOrder || downloadingPdf) return;
+    setDownloadingPdf(true);
+    setError('');
+    try {
+      const res = await fetch('/api/cetak-invoice/pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order: selectedOrder,
+          pricing,
+          status,
+          paymentStage,
+        }),
+      });
+      if (!res.ok) {
+        let errMsg = 'Gagal membuat file PDF invoice.';
+        try {
+          const data = (await res.json()) as { error?: string };
+          if (data?.error) errMsg = data.error;
+        } catch {
+          // Ignore non-JSON errors
+        }
+        throw new Error(errMsg);
+      }
+      const blob = await res.blob();
+      const safeInv =
+        (selectedOrder.invoiceNo || 'INVOICE')
+          .replace(/[^A-Za-z0-9._-]+/g, '-')
+          .replace(/^-|-$/g, '') || 'INVOICE';
+      const fallbackName = `Invoice-${safeInv}-${status}-ke${paymentStage}.pdf`;
+      const disp = res.headers.get('content-disposition') || '';
+      const match = disp.match(/filename="([^"]+)"/i);
+      const filename = match?.[1] || fallbackName;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengunduh PDF invoice.');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -359,14 +450,47 @@ export default function CetakInvoiceClient() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#f0c441] px-6 font-rebel text-sm font-extrabold uppercase tracking-wide text-[#151417] transition hover:bg-[#d9ae2e] active:scale-[0.98]"
-            >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>Cetak Invoice</span>
-            </button>
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:shrink-0 sm:items-center">
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={() => void handleDownloadPdf()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#f0c441] px-5 font-rebel text-sm font-extrabold uppercase tracking-wide text-[#151417] transition hover:bg-[#d9ae2e] active:scale-[0.98] disabled:opacity-60"
+              >
+                {downloadingPdf ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Membuat PDF...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>Download PDF</span>
+                  </>
+                )}
+              </button>
+
+              {customerWaUrl ? (
+                <a
+                  href={customerWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 font-rebel text-sm font-extrabold uppercase tracking-wide text-white transition hover:bg-emerald-500 active:scale-[0.98]"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>WA Pemesan</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 font-rebel text-xs font-bold uppercase tracking-wide text-neutral-400 opacity-60"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>WA Tidak Valid</span>
+                </button>
+              )}
+            </div>
           </section>
         )}
       </div>
